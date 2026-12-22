@@ -27,14 +27,21 @@ wails3 dev
 ## 构建
 
 ```powershell
+$env:PATH = "$(go env GOPATH)\bin;$env:PATH"
+wails3 task build
+```
+
+产物为 `bin/cbgo.exe`，会把图标、版本信息和 Windows 清单嵌入 exe。
+
+如果只执行手动编译（不生成图标资源，exe 在资源管理器中会显示默认图标）：
+
+```powershell
 cd frontend
 npm install
 npm run build
 cd ..
 go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o bin/cbgo.exe
 ```
-
-也可以使用 `wails3 task build`，它会同时生成图标、版本信息与 Windows 清单。
 
 ## 数据存储
 

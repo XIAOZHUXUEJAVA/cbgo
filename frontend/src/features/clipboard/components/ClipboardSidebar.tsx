@@ -1,6 +1,7 @@
-import { Clipboard, Copy, File, Image, LayoutDashboard, Settings, Star, Type, Users } from "lucide-react";
+import { Clipboard, File, Image, LayoutDashboard, Settings, Star, Type, Users } from "lucide-react";
 import { NavigationButton } from "./NavigationButton";
 import type { NavigationItem, RecordCounts, View } from "../types";
+import logo from "@/assets/logo.png";
 
 type ClipboardSidebarProps = {
   view: View;
@@ -26,9 +27,7 @@ export function ClipboardSidebar({ view, counts, onNavigate }: ClipboardSidebarP
   return (
     <aside className="hidden w-60 shrink-0 md:sticky md:top-0 md:flex md:h-screen md:flex-col md:self-start">
       <div className="flex h-14 items-center gap-2 px-5">
-        <div className="flex size-7 items-center justify-center rounded-lg bg-foreground text-primary-foreground">
-          <Copy className="size-4" />
-        </div>
+        <img src={logo} alt="" className="size-7 shrink-0" />
         <span className="text-sm font-semibold tracking-tight">cbgo</span>
       </div>
       <div className="flex-1 space-y-6 px-3 py-2">

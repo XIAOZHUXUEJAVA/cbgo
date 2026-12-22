@@ -1,5 +1,6 @@
-import { Clipboard, Search, Star } from "lucide-react";
+import { Clipboard, Search, Star, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Window } from "@wailsio/runtime";
 import { ShortcutService } from "../../../../bindings/cbgo/app";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -8,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { clipboardApi } from "../api";
 import { useClipboardHistory } from "../hooks/useClipboardHistory";
 import { filterRecords, formatTime, typeLabel } from "../utils";
+import type { CSSProperties } from "react";
 import type { ClipboardRecord } from "../types";
 import { RecordThumbnail } from "./RecordThumbnail";
 
@@ -84,7 +86,22 @@ function QuickClipboard() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-transparent text-foreground">
-      <div className="px-4 pb-3 pt-4">
+      <div
+        className="flex h-8 shrink-0 items-center justify-end px-2 pt-1"
+        style={{ "--wails-draggable": "drag" } as CSSProperties}
+      >
+        <button
+          type="button"
+          aria-label="关闭"
+          className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          style={{ "--wails-draggable": "no-drag" } as CSSProperties}
+          onClick={() => { void Window.Hide(); }}
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+
+      <div className="px-4 pb-3 pt-0">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索剪切板..." className="h-9 border-border/60 bg-card pl-8 pr-14 text-xs shadow-none" />

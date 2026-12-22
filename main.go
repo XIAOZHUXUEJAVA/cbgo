@@ -20,6 +20,9 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+//go:embed build/windows/icon.ico
+var appIcon []byte
+
 func main() {
 	store, err := storage.Open()
 	if err != nil {
@@ -32,6 +35,7 @@ func main() {
 	wailsApp := application.New(application.Options{
 		Name:        "cbgo",
 		Description: "A local-first Windows clipboard manager",
+		Icon:        appIcon,
 		Services: []application.Service{
 			application.NewService(historyService),
 		},
@@ -84,13 +88,14 @@ func main() {
 
 	quickWindow = wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       "quick-clipboard",
-		Title:                      "Quick Clipboard",
+		Title:                      "cbgo",
 		Width:                      450,
 		Height:                     625,
 		MinWidth:                   380,
 		MinHeight:                  480,
 		AlwaysOnTop:                true,
 		Hidden:                     true,
+		Frameless:                  true,
 		HideOnEscape:               true,
 		BackgroundType:             application.BackgroundTypeTranslucent,
 		BackgroundColour:           application.NewRGB(255, 255, 255),

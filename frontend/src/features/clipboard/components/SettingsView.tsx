@@ -291,11 +291,11 @@ export function SettingsView({ onClearHistory }: SettingsViewProps) {
       </SettingSection>
 
       <SettingSection title="危险操作">
-        <SettingRow label="清空全部历史" description="删除本机保存的所有剪切板记录，此操作不可撤销">
+        <SettingRow label="清空全部历史">
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={onClearHistory}
           >
             <Trash2 className="size-3.5" />清空历史
