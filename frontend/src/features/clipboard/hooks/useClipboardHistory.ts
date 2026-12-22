@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clipboardApi, subscribeToClipboardItems } from "../api";
 import { mergeRecords } from "../utils";
-import type { ClipboardRecord } from "../types";
+import type { ClipboardRecord, DailyActivity } from "../types";
 
 export function useClipboardHistory() {
   const [records, setRecords] = useState<ClipboardRecord[]>([]);
+  const [activity, setActivity] = useState<DailyActivity[]>([]);
   const [loadError, setLoadError] = useState("");
   const mountedRef = useRef(true);
 
@@ -20,6 +21,15 @@ export function useClipboardHistory() {
     }
   }, []);
 
+  const loadActivity = useCallback(async () => {
+    try {
+      const days = await clipboardApi.getDailyActivity(7);
+      if (mountedRef.current) setActivity(days ?? []);
+    } catch (error) {
+      console.error("加载复制活动失败", error);
+    }
+  }, []);
+
   useEffect(() => {
     const unsubscribe = subscribeToClipboardItems((item) => {
       if (mountedRef.current) setRecords((current) => mergeRecords(current, [item]));
@@ -28,6 +38,10 @@ export function useClipboardHistory() {
     void loadHistory();
     return unsubscribe;
   }, [loadHistory]);
+
+  useEffect(() => {
+    void loadActivity();
+  }, [loadActivity, records]);
 
   const toggleFavorite = useCallback(async (id: string) => {
     const favorite = await clipboardApi.toggleFavorite(id);
@@ -51,5 +65,5 @@ export function useClipboardHistory() {
     mountedRef.current = false;
   }, []);
 
-  return { records, loadError, refresh: loadHistory, clearLoadError, toggleFavorite, deleteRecord, clearHistory };
+  return { records, activity, loadError, refresh: loadHistory, clearLoadError, toggleFavorite, deleteRecord, clearHistory };
 }

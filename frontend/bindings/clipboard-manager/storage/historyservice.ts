@@ -14,11 +14,22 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as clipboard$0 from "../clipboard/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as storage$0 from "./models.js";
+
 /**
  * ClearHistory removes all saved history records.
  */
 export function ClearHistory(): $CancellablePromise<void> {
     return $Call.ByID(1669140399);
+}
+
+/**
+ * DailyActivity returns per-day record counts for the last days including today.
+ */
+export function GetDailyActivity(days: number): $CancellablePromise<storage$0.DailyActivity[] | null> {
+    return $Call.ByID(2952598804, days);
 }
 
 /**

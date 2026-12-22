@@ -1,7 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import type { Item } from "../../../bindings/clipboard-manager/clipboard";
+import type { DailyActivity } from "../../../bindings/clipboard-manager/storage/models";
 
 export type ClipboardRecord = Item;
+export type { DailyActivity };
 
 export type View = "overview" | "all" | "text" | "image" | "file" | "favorites" | "settings";
 

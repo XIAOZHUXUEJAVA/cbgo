@@ -21,7 +21,7 @@ type PendingConfirm = {
 };
 
 function App() {
-  const { records, loadError, refresh, clearLoadError, toggleFavorite, deleteRecord, clearHistory } = useClipboardHistory();
+  const { records, activity, loadError, refresh, clearLoadError, toggleFavorite, deleteRecord, clearHistory } = useClipboardHistory();
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>("overview");
   const [confirmState, setConfirmState] = useState<PendingConfirm | null>(null);
@@ -156,7 +156,7 @@ function App() {
           ) : view === "overview" ? (
             <>
               <OverviewView
-                records={records}
+                activity={activity}
                 counts={counts}
                 onOpenRecent={() => { setNavigation("all"); setQuery(""); }}
               />

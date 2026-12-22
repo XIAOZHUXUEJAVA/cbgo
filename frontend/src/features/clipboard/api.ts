@@ -5,6 +5,7 @@ import { HistoryService } from "../../../bindings/clipboard-manager/storage";
 
 export const clipboardApi = {
   getHistory: () => HistoryService.GetHistory(),
+  getDailyActivity: (days: number) => HistoryService.GetDailyActivity(days),
   toggleFavorite: (id: string) => HistoryService.ToggleFavorite(id),
   delete: (id: string) => HistoryService.Delete(id),
   clearHistory: () => HistoryService.ClearHistory(),

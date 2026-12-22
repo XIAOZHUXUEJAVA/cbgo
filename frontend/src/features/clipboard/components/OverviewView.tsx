@@ -3,15 +3,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ActivityChart } from "./ActivityChart";
 import { MetricCard } from "./MetricCard";
-import type { ClipboardRecord, RecordCounts } from "../types";
+import type { DailyActivity, RecordCounts } from "../types";
 
 type OverviewViewProps = {
-  records: ClipboardRecord[];
+  activity: DailyActivity[];
   counts: RecordCounts;
   onOpenRecent: () => void;
 };
 
-export function OverviewView({ records, counts, onOpenRecent }: OverviewViewProps) {
+export function OverviewView({ activity, counts, onOpenRecent }: OverviewViewProps) {
   return (
     <div className="space-y-6">
       <section aria-label="统计概览" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -27,7 +27,7 @@ export function OverviewView({ records, counts, onOpenRecent }: OverviewViewProp
           <Button variant="outline" size="sm" className="h-8 shrink-0 text-xs" onClick={onOpenRecent}>查看全部记录</Button>
         </div>
         <Card className="py-5 shadow-none">
-          <CardContent className="px-5"><ActivityChart records={records} /></CardContent>
+          <CardContent className="px-5"><ActivityChart activity={activity} /></CardContent>
         </Card>
       </section>
     </div>
