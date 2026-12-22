@@ -171,6 +171,18 @@ LIMIT ?`, limit)
 	return items, nil
 }
 
+// ImagePath returns the local file path for a stored image record.
+func (s *Store) ImagePath(id string) (string, error) {
+	var itemType, path string
+	if err := s.db.QueryRow(`SELECT type, path FROM clipboard_items WHERE id = ?`, id).Scan(&itemType, &path); err != nil {
+		return "", fmt.Errorf("get clipboard image path: %w", err)
+	}
+	if itemType != string(clipboard.ImageType) || path == "" {
+		return "", fmt.Errorf("clipboard item %q is not a stored image", id)
+	}
+	return path, nil
+}
+
 // ToggleFavorite flips the favorite flag and returns its new value.
 func (s *Store) ToggleFavorite(id string) (bool, error) {
 	result, err := s.db.Exec(`UPDATE clipboard_items SET is_favorite = CASE is_favorite WHEN 0 THEN 1 ELSE 0 END WHERE id = ?`, id)

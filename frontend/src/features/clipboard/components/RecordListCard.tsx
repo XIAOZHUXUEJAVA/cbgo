@@ -1,8 +1,11 @@
-import { Archive, Copy, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Copy, Info, Star, Trash2 } from "lucide-react";
+import { ActionMenu } from "@/components/ui/action-menu";
+import type { ActionMenuItem } from "@/components/ui/action-menu";
+import { cn } from "@/lib/utils";
+import { ImagePreviewDialog } from "./ImagePreviewDialog";
+import { RecordDetailDialog } from "./RecordDetailDialog";
+import { RecordThumbnail } from "./RecordThumbnail";
 import { formatTime, typeLabel } from "../utils";
 import type { ClipboardRecord } from "../types";
 
@@ -11,6 +14,7 @@ type RecordListCardProps = {
   title?: string;
   query: string;
   emptyLabel: string;
+  showType?: boolean;
   onToggleFavorite: (record: ClipboardRecord) => void;
   onDelete: (record: ClipboardRecord) => void;
 };
@@ -20,114 +24,79 @@ export function RecordListCard({
   title,
   query,
   emptyLabel,
+  showType = true,
   onToggleFavorite,
   onDelete,
 }: RecordListCardProps) {
-  const [openActionId, setOpenActionId] = useState<string | null>(null);
+  const [previewRecord, setPreviewRecord] = useState<ClipboardRecord | null>(null);
+  const [detailRecord, setDetailRecord] = useState<ClipboardRecord | null>(null);
 
   return (
-    <Card className="shadow-none">
-      <CardHeader className="flex-row items-center justify-between space-y-0">
-        {title ? (
-          <div>
-            <CardTitle className="text-base">{title}</CardTitle>
-            <p className="mt-1 text-xs text-muted-foreground">最新复制的内容会显示在这里</p>
+    <div>
+      {title && (
+        <div className="mb-2 flex items-baseline gap-2 px-1">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          <span className="text-xs text-muted-foreground">{records.length} 条</span>
+        </div>
+      )}
+
+      <div className="overflow-hidden rounded-xl bg-card">
+        {records.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+            <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+              <Copy className="size-5" />
+            </div>
+            <span className="text-sm text-muted-foreground">{query ? "没有匹配的记录" : emptyLabel}</span>
+            <span className="text-xs text-muted-foreground">
+              {query ? "换个关键词试试。" : "复制文字、截图或文件后，会自动出现在这里。"}
+            </span>
           </div>
         ) : (
-          <div />
-        )}
-        <Badge variant="secondary" className="gap-1.5 text-xs">
-          <Archive className="size-3.5" />
-          共 {records.length} 条
-        </Badge>
-      </CardHeader>
-      <CardContent className="px-0">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-y border-border bg-muted/50 text-left text-xs text-muted-foreground">
-                <th className="whitespace-nowrap px-5 py-2.5 text-left font-medium">内容</th>
-                <th className="whitespace-nowrap px-4 py-2.5 text-left font-medium">类型</th>
-                <th className="whitespace-nowrap px-4 py-2.5 text-left font-medium">状态</th>
-                <th className="whitespace-nowrap px-4 py-2.5 text-left font-medium">时间</th>
-                <th className="w-12 whitespace-nowrap px-4 py-2.5" />
-              </tr>
-            </thead>
-            <tbody>
-              {records.length === 0 ? (
-                <tr>
-                  <td className="px-6 py-10 text-center text-sm text-muted-foreground" colSpan={5}>
-                    <div className="flex flex-col items-center gap-2">
-                      <div className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                        <Copy className="size-5" />
+          <div className="divide-y divide-border/60">
+            {records.map((record) => {
+              const isImage = record.type === "image";
+              const showMeta = !isImage && (showType || record.favorite);
+              const items: ActionMenuItem[] = [
+                {
+                  label: record.favorite ? "取消收藏" : "收藏",
+                  icon: Star,
+                  onSelect: () => onToggleFavorite(record),
+                },
+                ...(isImage
+                  ? [{ label: "详情", icon: Info, onSelect: () => setDetailRecord(record) }]
+                  : []),
+                {
+                  label: "删除记录",
+                  icon: Trash2,
+                  destructive: true,
+                  onSelect: () => onDelete(record),
+                },
+              ];
+
+              return (
+                <div className="flex h-[72px] items-center gap-3 px-4" key={record.id}>
+                  <RecordThumbnail record={record} showIcon onClick={isImage ? () => setPreviewRecord(record) : undefined} />
+                  <div className="min-w-0 flex-1">
+                    <div className={cn("truncate text-sm font-medium text-foreground", isImage && "text-right")}>{record.preview}</div>
+                    {showMeta && (
+                      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        {showType && <span>{typeLabel(record.type)}</span>}
+                        {showType && record.favorite && <span>·</span>}
+                        {record.favorite && <Star className="size-3 fill-amber-400 text-amber-400" />}
                       </div>
-                      <span>{query ? "没有匹配的记录" : emptyLabel}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {query ? "换个关键词试试。" : "复制文字、截图或文件后，会自动出现在这里。"}
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                records.map((record) => (
-                  <tr className="border-b border-border/70 last:border-0" key={record.id}>
-                    <td className="max-w-[480px] px-5 py-2.5">
-                      <div className="truncate font-medium text-foreground">{record.preview}</div>
-                      {record.type === "image" && (
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {record.width} × {record.height} · 已保存为 PNG
-                        </div>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{typeLabel(record.type)}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
-                      <Badge variant={record.favorite ? "default" : "success"} className="text-[10px]">
-                        {record.favorite ? "已收藏" : "已捕获"}
-                      </Badge>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-xs text-muted-foreground">{formatTime(record.capturedAt)}</td>
-                    <td className="relative px-4 py-2.5">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label="更多操作"
-                        onClick={() => setOpenActionId((current) => (current === record.id ? null : record.id))}
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </Button>
-                      {openActionId === record.id && (
-                        <div className="absolute right-4 top-11 z-20 w-36 rounded-md border border-border bg-card p-1 text-sm shadow-lg">
-                          <button
-                            className="w-full rounded px-2 py-1.5 text-left hover:bg-muted"
-                            type="button"
-                            onClick={() => {
-                              onToggleFavorite(record);
-                              setOpenActionId(null);
-                            }}
-                          >
-                            {record.favorite ? "取消收藏" : "收藏"}
-                          </button>
-                          <button
-                            className="w-full rounded px-2 py-1.5 text-left text-destructive hover:bg-destructive/10"
-                            type="button"
-                            onClick={() => {
-                              onDelete(record);
-                              setOpenActionId(null);
-                            }}
-                          >
-                            删除记录
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
+                    )}
+                  </div>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatTime(record.capturedAt)}</span>
+                  <ActionMenu items={items} />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {previewRecord && <ImagePreviewDialog record={previewRecord} onClose={() => setPreviewRecord(null)} />}
+      {detailRecord && <RecordDetailDialog record={detailRecord} onClose={() => setDetailRecord(null)} />}
+    </div>
   );
 }

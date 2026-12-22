@@ -1,4 +1,4 @@
-import { Clipboard, File, Image, Search, Star, Type } from "lucide-react";
+import { Clipboard, Search, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ShortcutService } from "../../../../bindings/clipboard-manager/app";
 import { Badge } from "@/components/ui/badge";
@@ -8,8 +8,9 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { clipboardApi } from "../api";
 import { useClipboardHistory } from "../hooks/useClipboardHistory";
-import { filterRecords, typeLabel } from "../utils";
+import { filterRecords, formatTime, typeLabel } from "../utils";
 import type { ClipboardRecord } from "../types";
+import { RecordThumbnail } from "./RecordThumbnail";
 
 function QuickClipboard() {
   const { records, loadError } = useClipboardHistory();
@@ -75,8 +76,8 @@ function QuickClipboard() {
       <div className="border-b border-border bg-card px-4 pb-3 pt-4">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索剪切板..." className="h-9 border-border bg-background pl-8 pr-14 text-xs shadow-none" />
-          <kbd className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground">Ctrl K</kbd>
+          <Input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索剪切板..." className="h-9 border-border bg-card pl-8 pr-14 text-xs shadow-none" />
+          <kbd className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground">Ctrl K</kbd>
         </div>
       </div>
 
@@ -97,23 +98,25 @@ function QuickClipboard() {
                 type="button"
                 onClick={() => { void pasteRecord(record); }}
                 className={cn(
-                  "group w-full rounded-lg border bg-card p-3 text-left shadow-sm transition-colors",
-                  index === selectedIndex ? "border-foreground ring-1 ring-ring/20" : "border-border hover:border-ring",
+                  "group flex h-20 w-full items-center rounded-xl border bg-card p-2.5 text-left transition-colors",
+                  index === selectedIndex ? "border-ring ring-2 ring-ring/25" : "border-transparent hover:border-border",
                   busyId === record.id && "cursor-wait opacity-60",
                 )}
               >
-                <div className="flex items-start gap-3">
-                  <div className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md", record.type === "text" ? "bg-muted text-muted-foreground" : record.type === "image" ? "bg-muted text-muted-foreground" : "bg-muted text-muted-foreground")}>
-                    {record.type === "text" ? <Type className="size-4" /> : record.type === "image" ? <Image className="size-4" /> : <File className="size-4" />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="line-clamp-3 break-words text-sm text-foreground">{record.preview}</div>
-                    <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
-                      <span>{typeLabel(record.type)}</span>
-                      {record.type === "image" && record.width && record.height && <><span>·</span><span>{record.width} × {record.height}</span></>}
-                      {record.favorite && <><span>·</span><Star className="size-3 fill-amber-400 text-amber-400" /></>}
+                <div className="flex w-full items-center gap-3">
+                  <RecordThumbnail record={record} compact showIcon />
+                  {record.type !== "image" ? (
+                    <div className="min-w-0 flex-1">
+                      <div className="line-clamp-2 break-words text-sm text-foreground">{record.preview}</div>
+                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+                        <span>{typeLabel(record.type)}</span>
+                        {record.favorite && <><span>·</span><Star className="size-3 fill-amber-400 text-amber-400" /></>}
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="min-w-0 flex-1" />
+                  )}
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatTime(record.capturedAt)}</span>
                 </div>
               </button>
             ))

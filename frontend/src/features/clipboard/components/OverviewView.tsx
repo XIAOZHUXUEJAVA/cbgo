@@ -15,10 +15,10 @@ export function OverviewView({ records, counts, onOpenRecent }: OverviewViewProp
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard title="全部记录" value={`${counts.all}`} description="本地历史" trend={counts.all ? "+" : "—"} icon={Clipboard} />
-        <MetricCard title="文本内容" value={`${counts.text}`} description={`${percentage(counts.text, counts.all)} 占全部记录`} trend="" icon={Type} />
-        <MetricCard title="图片内容" value={`${counts.image}`} description={`${percentage(counts.image, counts.all)} 占全部记录`} trend="" icon={Image} />
-        <MetricCard title="已收藏" value={`${counts.favorite}`} description="快速访问重要内容" trend="" icon={Star} />
+        <MetricCard title="全部记录" value={`${counts.all}`} description="本地历史" icon={Clipboard} />
+        <MetricCard title="文本内容" value={`${counts.text}`} description={`${percentage(counts.text, counts.all)} 占全部记录`} icon={Type} />
+        <MetricCard title="图片内容" value={`${counts.image}`} description={`${percentage(counts.image, counts.all)} 占全部记录`} icon={Image} />
+        <MetricCard title="已收藏" value={`${counts.favorite}`} description="快速访问重要内容" icon={Star} />
       </div>
 
       <Card className="gap-4 py-5 shadow-none">

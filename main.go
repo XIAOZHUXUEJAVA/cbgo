@@ -3,6 +3,8 @@ package main
 import (
 	"embed"
 	"log"
+	"net/http"
+	"strings"
 
 	"clipboard-manager/app"
 	"clipboard-manager/clipboard"
@@ -30,7 +32,8 @@ func main() {
 			application.NewService(historyService),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler:    application.AssetFileServerFS(assets),
+			Middleware: clipboardImageMiddleware(store),
 		},
 		ErrorHandler: func(err error) {
 			if shortcutService == nil || !app.HandleStartupRegistrationFailure(shortcutService, err.Error()) {
@@ -70,13 +73,12 @@ func main() {
 	quickWindow = wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       "quick-clipboard",
 		Title:                      "Quick Clipboard",
-		Width:                      430,
-		Height:                     620,
+		Width:                      450,
+		Height:                     625,
 		MinWidth:                   380,
 		MinHeight:                  480,
 		AlwaysOnTop:                true,
 		Hidden:                     true,
-		DisableResize:              true,
 		HideOnFocusLost:            true,
 		HideOnEscape:               true,
 		BackgroundColour:           application.NewRGB(250, 250, 250),
@@ -100,5 +102,28 @@ func main() {
 
 	if err := wailsApp.Run(); err != nil {
 		log.Fatal(err)
+	}
+}
+
+func clipboardImageMiddleware(store *storage.Store) application.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id, ok := strings.CutPrefix(r.URL.Path, "/clipboard-image/")
+			if !ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if id == "" || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+				http.NotFound(w, r)
+				return
+			}
+			path, err := store.ImagePath(id)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Cache-Control", "private, max-age=3600")
+			http.ServeFile(w, r, path)
+		})
 	}
 }

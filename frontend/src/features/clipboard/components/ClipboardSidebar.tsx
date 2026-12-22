@@ -24,26 +24,26 @@ export function ClipboardSidebar({ view, counts, onNavigate }: ClipboardSidebarP
   ];
 
   return (
-    <aside className="hidden w-60 shrink-0 border-r border-border bg-card md:flex md:flex-col">
-      <div className="flex h-14 items-center gap-2 border-b border-border px-5">
-        <div className="flex size-7 items-center justify-center rounded-md bg-foreground text-primary-foreground">
+    <aside className="hidden w-60 shrink-0 md:sticky md:top-0 md:flex md:h-screen md:flex-col md:self-start">
+      <div className="flex h-14 items-center gap-2 px-5">
+        <div className="flex size-7 items-center justify-center rounded-lg bg-foreground text-primary-foreground">
           <Copy className="size-4" />
         </div>
         <span className="text-sm font-semibold tracking-tight">Clipboard Manager</span>
       </div>
-      <div className="flex-1 space-y-7 p-4">
+      <div className="flex-1 space-y-6 px-3 py-2">
         <NavigationGroup label="工作区" items={primary} />
         <NavigationGroup label="内容类型" items={content} />
         <NavigationGroup label="管理" items={management} />
       </div>
-      <div className="border-t border-border p-4">
-        <div className="mb-3 rounded-lg border border-border bg-background p-3">
+      <div className="p-3">
+        <div className="rounded-lg bg-card p-3">
           <div className="flex items-center gap-2 text-xs font-medium text-foreground">
             <span className="size-2 rounded-full bg-emerald-500" />监听器运行中
           </div>
           <p className="mt-1.5 pl-4 text-[11px] leading-relaxed text-muted-foreground">Windows Clipboard API 已连接</p>
         </div>
-        <div className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
+        <div className="mt-3 flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
           <Users className="size-3.5" />
           <span>本地运行 · v0.1.0</span>
         </div>

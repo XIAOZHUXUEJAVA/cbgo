@@ -6,10 +6,9 @@ type MetricCardProps = {
   value: string;
   description: string;
   icon: LucideIcon;
-  trend: string;
 };
 
-export function MetricCard({ title, value, description, icon: Icon, trend }: MetricCardProps) {
+export function MetricCard({ title, value, description, icon: Icon }: MetricCardProps) {
   return (
     <Card className="gap-3 py-4 shadow-none">
       <CardHeader className="flex-row items-center justify-between gap-2 px-4 pb-0">
@@ -18,10 +17,7 @@ export function MetricCard({ title, value, description, icon: Icon, trend }: Met
       </CardHeader>
       <CardContent className="px-4">
         <div className="text-2xl font-bold tracking-tight">{value}</div>
-        <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-          {trend && <span className="font-medium text-foreground">{trend}</span>}
-          <span>{description}</span>
-        </div>
+        <div className="mt-1 text-xs text-muted-foreground">{description}</div>
       </CardContent>
     </Card>
   );

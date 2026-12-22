@@ -7,10 +7,10 @@ export function NavigationButton({ item }: { item: NavigationItem }) {
   return (
     <button
       className={cn(
-        "flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors",
+        "flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm transition-colors",
         item.active
-          ? "bg-muted font-medium text-foreground"
-          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          ? "bg-foreground/[0.06] font-medium text-foreground"
+          : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
       )}
       type="button"
       onClick={item.onClick}
