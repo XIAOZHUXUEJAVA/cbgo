@@ -37,7 +37,7 @@ export function ClipboardSidebar({ view, counts, onNavigate }: ClipboardSidebarP
         <NavigationGroup label="管理" items={management} />
       </div>
       <div className="p-3">
-        <div className="rounded-lg bg-card p-3">
+        <div className="rounded-lg border border-border/60 bg-card p-3">
           <div className="flex items-center gap-2 text-xs font-medium text-foreground">
             <span className="size-2 rounded-full bg-emerald-500" />监听器运行中
           </div>

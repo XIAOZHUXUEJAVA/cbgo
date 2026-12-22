@@ -162,7 +162,7 @@ export function SettingsView({ onClearHistory }: SettingsViewProps) {
       <h1 className="text-xl font-semibold tracking-tight">设置</h1>
 
       <SettingSection title="快捷键" hint={shortcutHint}>
-        <SettingRow label="唤起快速剪切板" description="在任意应用中打开剪切板窗口，点击右侧可修改">
+        <SettingRow label="唤起快速剪切板">
           <button
             type="button"
             className={cn(
@@ -219,7 +219,7 @@ function SettingSection({ title, hint, children }: { title: string; hint?: React
   return (
     <section>
       <h2 className="mb-2 px-1 text-sm font-semibold">{title}</h2>
-      <div className="divide-y divide-border/70 overflow-hidden rounded-xl bg-card">{children}</div>
+      <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/60 bg-card">{children}</div>
       {hint && <p className="mt-2 px-1 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
     </section>
   );

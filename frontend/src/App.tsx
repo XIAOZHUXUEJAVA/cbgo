@@ -36,6 +36,11 @@ function App() {
   const visibleNotice = notice || loadError;
 
   useEffect(() => {
+    document.body.classList.add("mica-window");
+    return () => { document.body.classList.remove("mica-window"); };
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -98,7 +103,7 @@ function App() {
   };
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="flex min-h-screen bg-transparent text-foreground">
       <ClipboardSidebar view={view} counts={counts} onNavigate={setNavigation} />
 
       <main className="min-w-0 flex-1">

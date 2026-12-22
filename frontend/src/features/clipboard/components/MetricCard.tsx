@@ -16,8 +16,10 @@ export function MetricCard({ title, value, description, icon: Icon }: MetricCard
         <Icon className="size-4 text-muted-foreground" />
       </CardHeader>
       <CardContent className="px-4">
-        <div className="text-2xl font-bold tracking-tight">{value}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{description}</div>
+        <div className="flex items-baseline justify-between gap-3">
+          <div className="text-2xl font-bold tracking-tight">{value} 条</div>
+          <div className="truncate text-xs text-muted-foreground">{description}</div>
+        </div>
       </CardContent>
     </Card>
   );

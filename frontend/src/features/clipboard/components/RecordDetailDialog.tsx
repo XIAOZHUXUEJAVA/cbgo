@@ -37,7 +37,7 @@ export function RecordDetailDialog({ record, onClose }: { record: ClipboardRecor
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-label="记录详情" className="w-full max-w-sm rounded-xl bg-card p-5 shadow-xl">
+      <div role="dialog" aria-modal="true" aria-label="记录详情" className="w-full max-w-sm rounded-xl border border-border/60 bg-card p-5 shadow-xl backdrop-blur-xl">
         <h2 className="text-base font-semibold">记录详情</h2>
         <dl className="mt-4 space-y-2.5 text-sm">
           {rows.map(([label, value]) => (

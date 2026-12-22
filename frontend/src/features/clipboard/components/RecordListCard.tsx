@@ -34,13 +34,10 @@ export function RecordListCard({
   return (
     <div>
       {title && (
-        <div className="mb-2 flex items-baseline gap-2 px-1">
-          <h2 className="text-sm font-semibold">{title}</h2>
-          <span className="text-xs text-muted-foreground">{records.length} 条</span>
-        </div>
+        <h2 className="mb-2 px-1 text-sm font-semibold">{title}</h2>
       )}
 
-      <div className="overflow-hidden rounded-xl bg-card">
+      <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
         {records.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">

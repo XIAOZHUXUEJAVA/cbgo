@@ -44,10 +44,30 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #root { min-height: 100%; }
-body { margin: 0; min-width: 320px; background: var(--background); color: var(--foreground); }
+html, body, #root { min-height: 100%; background: transparent; }
+body { margin: 0; min-width: 320px; color: var(--foreground); }
 button, input { font: inherit; }
+
+body.mica-window {
+  --card: rgb(255 255 255 / 0.72);
+  --muted: rgb(0 0 0 / 0.05);
+  --secondary: rgb(0 0 0 / 0.04);
+  --accent: rgb(0 0 0 / 0.05);
+  --border: rgb(0 0 0 / 0.08);
+  --input: rgb(0 0 0 / 0.1);
+}
 
 ::selection { background: var(--primary); color: var(--primary-foreground); }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: oklch(0.8 0 0);
+  border: 3px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: oklch(0.68 0 0); background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }

@@ -99,7 +99,7 @@ export function ActionMenu({ items, label = "更多操作", className }: ActionM
           role="menu"
           aria-label={label}
           style={{ position: "fixed", top: position.top, left: position.left, width: MENU_WIDTH }}
-          className="z-50 rounded-xl border border-border bg-card p-1.5 text-sm shadow-lg"
+          className="z-50 rounded-xl border border-border bg-card p-1.5 text-sm shadow-lg backdrop-blur-xl"
         >
           {items.map((item) => {
             const Icon = item.icon;

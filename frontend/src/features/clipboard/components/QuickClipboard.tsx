@@ -4,7 +4,6 @@ import { ShortcutService } from "../../../../bindings/clipboard-manager/app";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { clipboardApi } from "../api";
 import { useClipboardHistory } from "../hooks/useClipboardHistory";
@@ -20,19 +19,31 @@ function QuickClipboard() {
   const [error, setError] = useState("");
   const [shortcut, setShortcut] = useState("Ctrl+Shift+M");
   const searchRef = useRef<HTMLInputElement>(null);
+  const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const filteredRecords = useMemo(() => filterRecords(records, "all", query), [records, query]);
 
   useEffect(() => {
-    searchRef.current?.focus();
+    document.body.classList.add("mica-window");
+    const focusSearch = () => searchRef.current?.focus();
+    focusSearch();
+    window.addEventListener("focus", focusSearch);
     void ShortcutService.GetShortcut().then((value) => {
       if (value) setShortcut(value);
     });
+    return () => {
+      document.body.classList.remove("mica-window");
+      window.removeEventListener("focus", focusSearch);
+    };
   }, []);
 
   useEffect(() => {
     setSelectedIndex((index) => Math.min(index, Math.max(filteredRecords.length - 1, 0)));
   }, [filteredRecords.length]);
+
+  useEffect(() => {
+    rowRefs.current[selectedIndex]?.scrollIntoView({ block: "nearest" });
+  }, [selectedIndex]);
 
   const pasteRecord = useCallback(async (record: ClipboardRecord) => {
     if (busyId) return;
@@ -72,38 +83,40 @@ function QuickClipboard() {
   }, [filteredRecords, selectedIndex, pasteRecord]);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
-      <div className="border-b border-border bg-card px-4 pb-3 pt-4">
+    <div className="flex h-screen flex-col overflow-hidden bg-transparent text-foreground">
+      <div className="px-4 pb-3 pt-4">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索剪切板..." className="h-9 border-border bg-card pl-8 pr-14 text-xs shadow-none" />
-          <kbd className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground">Ctrl K</kbd>
+          <Input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索剪切板..." className="h-9 border-border/60 bg-card pl-8 pr-14 text-xs shadow-none" />
+          <kbd className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-border/70 bg-transparent px-1.5 py-0.5 text-[10px] text-muted-foreground">Ctrl K</kbd>
         </div>
       </div>
 
-      <div className="flex items-center justify-between px-4 py-2.5 text-xs text-muted-foreground"><span>最近记录</span><Badge variant="secondary">{filteredRecords.length}</Badge></div>
-      <Separator />
-      <ScrollArea className="min-h-0 flex-1 px-3">
-        <div className="space-y-2 py-3">
+      <div className="flex items-center justify-between px-4 py-2 text-xs text-muted-foreground"><span>最近记录</span><Badge variant="secondary">{filteredRecords.length}</Badge></div>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="px-3 pb-3 pt-1">
           {filteredRecords.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-16 text-center text-muted-foreground">
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-border/60 bg-card py-12 text-center text-muted-foreground">
               <Clipboard className="size-8 text-muted-foreground/60" />
               <span className="text-sm">{query ? "没有匹配的记录" : "还没有剪切板记录"}</span>
               <span className="text-xs text-muted-foreground">复制文字或图片后，会出现在这里。</span>
             </div>
           ) : (
-            filteredRecords.map((record, index) => (
-              <button
-                key={record.id}
-                type="button"
-                onClick={() => { void pasteRecord(record); }}
-                className={cn(
-                  "group flex h-20 w-full items-center rounded-xl border bg-card p-2.5 text-left transition-colors",
-                  index === selectedIndex ? "border-ring ring-2 ring-ring/25" : "border-transparent hover:border-border",
-                  busyId === record.id && "cursor-wait opacity-60",
-                )}
-              >
-                <div className="flex w-full items-center gap-3">
+            <div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60 bg-card">
+              {filteredRecords.map((record, index) => (
+                <button
+                  key={record.id}
+                  ref={(element) => { rowRefs.current[index] = element; }}
+                  type="button"
+                  onClick={() => { void pasteRecord(record); }}
+                  className={cn(
+                    "group relative flex h-20 w-full items-center gap-3 px-3 text-left transition-colors",
+                    index === selectedIndex
+                      ? "bg-muted before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-primary"
+                      : "hover:bg-muted/60",
+                    busyId === record.id && "cursor-wait opacity-60",
+                  )}
+                >
                   <RecordThumbnail record={record} compact showIcon />
                   {record.type !== "image" ? (
                     <div className="min-w-0 flex-1">
@@ -117,14 +130,14 @@ function QuickClipboard() {
                     <div className="min-w-0 flex-1" />
                   )}
                   <span className="shrink-0 text-xs text-muted-foreground">{formatTime(record.capturedAt)}</span>
-                </div>
-              </button>
-            ))
+                </button>
+              ))}
+            </div>
           )}
         </div>
       </ScrollArea>
       {(error || loadError) && <div className="border-t border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive">{error || loadError}</div>}
-      <div className="flex items-center justify-between border-t border-border bg-card px-4 py-2 text-[11px] text-muted-foreground"><span>↑↓ 选择 · Enter 粘贴 · Esc 关闭</span><span>{shortcut.split("+").map((part) => part === "Super" ? "Meta" : part).join(" + ")}</span></div>
+      <div className="flex items-center justify-between border-t border-border/60 px-4 py-2 text-[11px] text-muted-foreground"><span>↑↓ 选择 · Enter 粘贴 · Esc 关闭</span><span>{shortcut.split("+").map((part) => part === "Super" ? "Meta" : part).join(" + ")}</span></div>
     </div>
   );
 }
