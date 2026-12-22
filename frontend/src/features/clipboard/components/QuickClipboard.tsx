@@ -119,7 +119,7 @@ function QuickClipboard() {
               <span className="text-xs text-muted-foreground">复制文字或图片后，会出现在这里。</span>
             </div>
           ) : (
-            <div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60 bg-card">
+            <div className="flex flex-col gap-2">
               {filteredRecords.map((record, index) => (
                 <button
                   key={record.id}
@@ -127,9 +127,9 @@ function QuickClipboard() {
                   type="button"
                   onClick={() => { void pasteRecord(record); }}
                   className={cn(
-                    "group relative flex h-20 w-full items-center gap-3 px-3 text-left transition-colors",
+                    "group relative flex h-20 w-full items-center gap-3 overflow-hidden rounded-xl border border-border/60 bg-card px-3 text-left transition-colors",
                     index === selectedIndex
-                      ? "bg-muted before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-primary"
+                      ? "border-primary/30 bg-muted before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-primary"
                       : "hover:bg-muted/60",
                     busyId === record.id && "cursor-wait opacity-60",
                   )}
