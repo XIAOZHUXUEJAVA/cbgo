@@ -52,7 +52,7 @@ func (l *ClipboardListener) capture(sequence uint32) bool {
 		log.Printf("decode image clipboard data failed (sequence=%d, format=%d): %v", sequence, snapshot.imageFormat, err)
 		return true
 	}
-	path, err := savePNG(img)
+	path, err := savePNG(l.imageDir, img)
 	if err != nil {
 		log.Printf("save clipboard image failed (sequence=%d): %v", sequence, err)
 	} else {

@@ -188,8 +188,10 @@ func component(value, mask uint32) uint8 {
 	return uint8((uint64(componentValue) * 255) / uint64(max))
 }
 
-func savePNG(img image.Image) (string, error) {
-	dir := filepath.Join(os.TempDir(), "clipboard-manager-demo")
+func savePNG(dir string, img image.Image) (string, error) {
+	if dir == "" {
+		return "", fmt.Errorf("image directory is empty")
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}

@@ -46,10 +46,13 @@ func main() {
 		},
 	})
 
+	storageService := app.NewStorageService(store, wailsApp)
+	wailsApp.RegisterService(application.NewService(storageService))
+
 	captureService := app.NewCaptureService(store, func(item clipboard.Item) {
 		wailsApp.Event.Emit("clipboard:item-added", item)
 	})
-	listener, err := clipboardwindows.StartClipboardListener(captureService.Handle)
+	listener, err := clipboardwindows.StartClipboardListener(captureService.Handle, store.ImagesDir())
 	if err != nil {
 		log.Fatal(err)
 	}

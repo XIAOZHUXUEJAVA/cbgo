@@ -84,6 +84,7 @@ type ClipboardListener struct {
 	ready    chan error
 	stopOnce sync.Once
 	onRecord RecordHandler
+	imageDir string
 	// suppressUntil covers the WM_CLIPBOARDUPDATE burst produced when this
 	// process republishes an image and a file-drop entry to the clipboard.
 	// It also lets the worker discard already-queued notifications from the
@@ -93,11 +94,12 @@ type ClipboardListener struct {
 
 // Start creates a message-only hidden window on a dedicated OS thread and
 // registers it with the Windows clipboard format listener.
-func StartClipboardListener(onRecord RecordHandler) (*ClipboardListener, error) {
+func StartClipboardListener(onRecord RecordHandler, imageDir string) (*ClipboardListener, error) {
 	l := &ClipboardListener{
 		jobs:     make(chan uint32, 16),
 		ready:    make(chan error, 1),
 		onRecord: onRecord,
+		imageDir: imageDir,
 	}
 	go l.run()
 	if err := <-l.ready; err != nil {
