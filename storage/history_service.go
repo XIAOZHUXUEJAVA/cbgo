@@ -1,0 +1,57 @@
+package storage
+
+import (
+	"context"
+	"fmt"
+
+	"clipboard-manager/clipboard"
+)
+
+// HistoryService exposes persistent history to the Wails frontend.
+type HistoryService struct {
+	store *Store
+}
+
+func NewHistoryService(store *Store) *HistoryService {
+	return &HistoryService{store: store}
+}
+
+// GetHistory loads the newest 100 clipboard records for the initial UI state.
+func (s *HistoryService) GetHistory() ([]clipboard.Item, error) {
+	if s == nil || s.store == nil {
+		return nil, fmt.Errorf("history store is not initialized")
+	}
+	return s.store.List(100)
+}
+
+// ToggleFavorite changes the favorite state for one history record.
+func (s *HistoryService) ToggleFavorite(id string) (bool, error) {
+	if s == nil || s.store == nil {
+		return false, fmt.Errorf("history store is not initialized")
+	}
+	return s.store.ToggleFavorite(id)
+}
+
+// Delete removes one history record.
+func (s *HistoryService) Delete(id string) error {
+	if s == nil || s.store == nil {
+		return fmt.Errorf("history store is not initialized")
+	}
+	return s.store.Delete(id)
+}
+
+// ClearHistory removes all saved history records.
+func (s *HistoryService) ClearHistory() error {
+	if s == nil || s.store == nil {
+		return fmt.Errorf("history store is not initialized")
+	}
+	return s.store.Clear()
+}
+
+// HealthCheck provides a small database probe useful while wiring the UI.
+func (s *HistoryService) HealthCheck() error {
+	if s == nil || s.store == nil {
+		return fmt.Errorf("history store is not initialized")
+	}
+	return s.store.db.PingContext(context.Background())
+}

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MsixPackagingToolTemplate
+    xmlns="http://schemas.microsoft.com/msix/packaging/msixpackagingtool/template/2022">
+    <Settings
+        AllowTelemetry="false"
+        ApplyACLsToPackageFiles="true"
+        GenerateCommandLineFile="true"
+        AllowPromptForPassword="false">
+    </Settings>
+    <Installer
+        Path="clipboard_manager.exe"
+        Arguments=""
+        InstallLocation="C:\Program Files\Clipboard Manager\Clipboard Manager">
+    </Installer>
+    <PackageInformation
+        PackageName="Clipboard Manager"
+        PackageDisplayName="Clipboard Manager"
+        PublisherName="CN=Clipboard Manager"
+        PublisherDisplayName="Clipboard Manager"
+        Version="0.1.0.0"
+        PackageDescription="Local-first Windows clipboard manager">
+        <Capabilities>
+            <Capability Name="runFullTrust" />
+            
+        </Capabilities>
+        <Applications>
+            <Application
+                Id="com.clipboardmanager.app"
+                Description="Local-first Windows clipboard manager"
+                DisplayName="Clipboard Manager"
+                ExecutableName="clipboard_manager.exe"
+                EntryPoint="Windows.FullTrustApplication">
+                
+            </Application>
+        </Applications>
+        <Resources>
+            <Resource Language="en-us" />
+        </Resources>
+        <Dependencies>
+            <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+        </Dependencies>
+        <Properties>
+            <Framework>false</Framework>
+            <DisplayName>Clipboard Manager</DisplayName>
+            <PublisherDisplayName>Clipboard Manager</PublisherDisplayName>
+            <Description>Local-first Windows clipboard manager</Description>
+            <Logo>Assets\AppIcon.png</Logo>
+        </Properties>
+    </PackageInformation>
+    <SaveLocation PackagePath="clipboard_manager.msix" />
+    <PackageIntegrity>
+        <CertificatePath></CertificatePath>
+    </PackageIntegrity>
+</MsixPackagingToolTemplate>
