@@ -7,3 +7,8 @@ export {
     ShortcutService,
     StorageService
 };
+
+export type {
+    DataDirectoryInfo,
+    StorageInfo
+} from "./models.js";

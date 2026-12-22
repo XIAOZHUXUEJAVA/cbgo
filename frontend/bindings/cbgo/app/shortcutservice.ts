@@ -16,21 +16,21 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
  * GetShortcut returns the currently effective shortcut string.
  */
 export function GetShortcut(): $CancellablePromise<string> {
-    return $Call.ByID(290653040);
+    return $Call.ByID(3948317453);
 }
 
 /**
  * GetShortcutError returns the latest registration warning, if any.
  */
 export function GetShortcutError(): $CancellablePromise<string> {
-    return $Call.ByID(612709462);
+    return $Call.ByID(1859841721);
 }
 
 /**
  * ResetShortcut restores the default global shortcut.
  */
 export function ResetShortcut(): $CancellablePromise<void> {
-    return $Call.ByID(376053835);
+    return $Call.ByID(3166167018);
 }
 
 /**
@@ -39,5 +39,5 @@ export function ResetShortcut(): $CancellablePromise<void> {
  * the previous working shortcut intact.
  */
 export function SetShortcut(shortcut: string): $CancellablePromise<void> {
-    return $Call.ByID(423033444, shortcut);
+    return $Call.ByID(2355231353, shortcut);
 }

@@ -1,4 +1,4 @@
-module clipboard-manager
+module cbgo
 
 go 1.26.0
 

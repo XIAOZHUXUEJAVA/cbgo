@@ -12,35 +12,35 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as app$0 from "./models.js";
+import * as $models from "./models.js";
 
 /**
  * ChangeDataDirectory migrates the current data to a new directory and stores
  * the preference. The caller restarts the application to apply the change.
  */
 export function ChangeDataDirectory(path: string): $CancellablePromise<void> {
-    return $Call.ByID(378734122, path);
+    return $Call.ByID(151656525, path);
 }
 
 /**
  * GetStorageInfo returns the active and default storage locations.
  */
-export function GetStorageInfo(): $CancellablePromise<app$0.StorageInfo> {
-    return $Call.ByID(2819565250);
+export function GetStorageInfo(): $CancellablePromise<$models.StorageInfo> {
+    return $Call.ByID(3747244207);
 }
 
 /**
  * InspectDataDirectory validates a candidate directory before switching.
  */
-export function InspectDataDirectory(path: string): $CancellablePromise<app$0.DataDirectoryInfo> {
-    return $Call.ByID(2648323964, path);
+export function InspectDataDirectory(path: string): $CancellablePromise<$models.DataDirectoryInfo> {
+    return $Call.ByID(1413412333, path);
 }
 
 /**
  * PickDataDirectory opens the native folder picker and returns the selected path.
  */
 export function PickDataDirectory(): $CancellablePromise<string> {
-    return $Call.ByID(4281204041);
+    return $Call.ByID(1700660138);
 }
 
 /**
@@ -48,7 +48,7 @@ export function PickDataDirectory(): $CancellablePromise<string> {
  * removes the custom directory override. The caller restarts the application.
  */
 export function ResetDataDirectory(): $CancellablePromise<void> {
-    return $Call.ByID(2626586733);
+    return $Call.ByID(1070981544);
 }
 
 /**
@@ -56,5 +56,5 @@ export function ResetDataDirectory(): $CancellablePromise<void> {
  * the new data directory takes effect.
  */
 export function RestartApplication(): $CancellablePromise<void> {
-    return $Call.ByID(1411413572);
+    return $Call.ByID(3561306229);
 }

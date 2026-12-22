@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
-import type { Item } from "../../../bindings/clipboard-manager/clipboard";
-import type { DailyActivity } from "../../../bindings/clipboard-manager/storage/models";
+import type { Item } from "../../../bindings/cbgo/clipboard";
+import type { DailyActivity } from "../../../bindings/cbgo/storage/models";
 
 export type ClipboardRecord = Item;
 export type { DailyActivity };

@@ -29,7 +29,7 @@ export function ClipboardSidebar({ view, counts, onNavigate }: ClipboardSidebarP
         <div className="flex size-7 items-center justify-center rounded-lg bg-foreground text-primary-foreground">
           <Copy className="size-4" />
         </div>
-        <span className="text-sm font-semibold tracking-tight">Clipboard Manager</span>
+        <span className="text-sm font-semibold tracking-tight">cbgo</span>
       </div>
       <div className="flex-1 space-y-6 px-3 py-2">
         <NavigationGroup label="工作区" items={primary} />

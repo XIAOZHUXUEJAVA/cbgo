@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"clipboard-manager/clipboard"
+	"cbgo/clipboard"
 )
 
 func TestStoreSaveAndList(t *testing.T) {

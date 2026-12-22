@@ -19,12 +19,12 @@ import * as clipboard$0 from "../../clipboard/models.js";
  * Paste writes a history item and sends Ctrl+V to the previously active app.
  */
 export function Paste(item: clipboard$0.Item): $CancellablePromise<void> {
-    return $Call.ByID(3729578985, item);
+    return $Call.ByID(2060562540, item);
 }
 
 /**
  * RememberForegroundWindow stores the app that should receive the eventual paste.
  */
 export function RememberForegroundWindow(): $CancellablePromise<void> {
-    return $Call.ByID(1196885776);
+    return $Call.ByID(2458338219);
 }

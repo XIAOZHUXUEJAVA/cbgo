@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"clipboard-manager/clipboard"
+	"cbgo/clipboard"
 )
 
 type fakeHistoryStore struct {

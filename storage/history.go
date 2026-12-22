@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"clipboard-manager/clipboard"
+	"cbgo/clipboard"
 	_ "modernc.org/sqlite"
 )
 
@@ -28,6 +28,9 @@ func Open() (*Store, error) {
 	defaultDir := DefaultDataDir()
 	if defaultDir == "" {
 		return nil, fmt.Errorf("get default data directory")
+	}
+	if err := migrateLegacyAppData(defaultDir); err != nil {
+		log.Printf("migrate legacy app data failed: %v", err)
 	}
 	if err := migrateLegacyDatabase(defaultDir); err != nil {
 		log.Printf("migrate legacy database failed: %v", err)
@@ -330,6 +333,50 @@ LIMIT ?`, limit)
 		return nil, fmt.Errorf("iterate clipboard items: %w", err)
 	}
 	return items, nil
+}
+
+// DailyActivity is the number of clipboard records captured on one local day.
+type DailyActivity struct {
+	Date  string `json:"date"`
+	Count int    `json:"count"`
+}
+
+// DailyActivity returns per-day record counts for the last days including today.
+func (s *Store) DailyActivity(days int) ([]DailyActivity, error) {
+	if days <= 0 || days > 90 {
+		days = 7
+	}
+	now := time.Now()
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -(days - 1))
+	rows, err := s.db.Query(`SELECT captured_at FROM clipboard_items`)
+	if err != nil {
+		return nil, fmt.Errorf("list clipboard activity: %w", err)
+	}
+	defer rows.Close()
+
+	counts := make(map[string]int, days)
+	for rows.Next() {
+		var capturedAt string
+		if err := rows.Scan(&capturedAt); err != nil {
+			return nil, fmt.Errorf("scan clipboard activity: %w", err)
+		}
+		captured, err := time.Parse(time.RFC3339Nano, capturedAt)
+		if err != nil {
+			continue
+		}
+		day := captured.In(now.Location()).Format("2006-01-02")
+		counts[day]++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate clipboard activity: %w", err)
+	}
+
+	activity := make([]DailyActivity, 0, days)
+	for i := 0; i < days; i++ {
+		date := start.AddDate(0, 0, i).Format("2006-01-02")
+		activity = append(activity, DailyActivity{Date: date, Count: counts[date]})
+	}
+	return activity, nil
 }
 
 // ImagePath returns the absolute local file path for a stored image record.

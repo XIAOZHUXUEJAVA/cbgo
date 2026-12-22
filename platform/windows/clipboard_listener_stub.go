@@ -5,7 +5,7 @@ package windows
 import (
 	"fmt"
 
-	"clipboard-manager/clipboard"
+	"cbgo/clipboard"
 )
 
 type RecordHandler func(clipboard.Item) error

@@ -16,46 +16,46 @@ import * as clipboard$0 from "../clipboard/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as storage$0 from "./models.js";
+import * as $models from "./models.js";
 
 /**
  * ClearHistory removes all saved history records.
  */
 export function ClearHistory(): $CancellablePromise<void> {
-    return $Call.ByID(1669140399);
-}
-
-/**
- * DailyActivity returns per-day record counts for the last days including today.
- */
-export function GetDailyActivity(days: number): $CancellablePromise<storage$0.DailyActivity[] | null> {
-    return $Call.ByID(2952598804, days);
+    return $Call.ByID(2302698346);
 }
 
 /**
  * Delete removes one history record.
  */
 export function Delete(id: string): $CancellablePromise<void> {
-    return $Call.ByID(731542739, id);
+    return $Call.ByID(540882578, id);
+}
+
+/**
+ * GetDailyActivity returns per-day record counts for the last days including today.
+ */
+export function GetDailyActivity(days: number): $CancellablePromise<$models.DailyActivity[] | null> {
+    return $Call.ByID(2583683017, days);
 }
 
 /**
  * GetHistory loads the newest 100 clipboard records for the initial UI state.
  */
 export function GetHistory(): $CancellablePromise<clipboard$0.Item[] | null> {
-    return $Call.ByID(1914928148);
+    return $Call.ByID(3836823425);
 }
 
 /**
  * HealthCheck provides a small database probe useful while wiring the UI.
  */
 export function HealthCheck(): $CancellablePromise<void> {
-    return $Call.ByID(3240911054);
+    return $Call.ByID(3856620953);
 }
 
 /**
  * ToggleFavorite changes the favorite state for one history record.
  */
 export function ToggleFavorite(id: string): $CancellablePromise<boolean> {
-    return $Call.ByID(3898621096, id);
+    return $Call.ByID(82710917, id);
 }

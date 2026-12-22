@@ -9,10 +9,10 @@ import (
 	"syscall"
 	"time"
 
-	"clipboard-manager/app"
-	"clipboard-manager/clipboard"
-	clipboardwindows "clipboard-manager/platform/windows"
-	"clipboard-manager/storage"
+	"cbgo/app"
+	"cbgo/clipboard"
+	clipboardwindows "cbgo/platform/windows"
+	"cbgo/storage"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -30,7 +30,7 @@ func main() {
 	historyService := storage.NewHistoryService(store)
 	var shortcutService *app.ShortcutService
 	wailsApp := application.New(application.Options{
-		Name:        "Clipboard Manager",
+		Name:        "cbgo",
 		Description: "A local-first Windows clipboard manager",
 		Services: []application.Service{
 			application.NewService(historyService),
@@ -68,7 +68,7 @@ func main() {
 
 	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
-		Title:            "Clipboard Manager",
+		Title:            "cbgo",
 		Width:            1100,
 		Height:           720,
 		MinWidth:         860,

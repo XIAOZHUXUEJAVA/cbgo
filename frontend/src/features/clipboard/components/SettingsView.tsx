@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FolderOpen, RotateCcw, Trash2 } from "lucide-react";
-import { ShortcutService, StorageService } from "../../../../bindings/clipboard-manager/app";
-import type { StorageInfo } from "../../../../bindings/clipboard-manager/app/models";
+import { ShortcutService, StorageService } from "../../../../bindings/cbgo/app";
+import type { StorageInfo } from "../../../../bindings/cbgo/app/models";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";

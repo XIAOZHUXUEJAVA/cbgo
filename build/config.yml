@@ -1,11 +1,11 @@
 version: '3'
 
 info:
-  companyName: "Clipboard Manager"
-  productName: "Clipboard Manager"
-  productIdentifier: "com.clipboardmanager.app"
+  companyName: "cbgo"
+  productName: "cbgo"
+  productIdentifier: "com.cbgo.app"
   description: "A local-first Windows clipboard manager"
-  copyright: "Copyright © 2026 Clipboard Manager"
+  copyright: "Copyright © 2026 cbgo"
   comments: "Windows clipboard history manager"
   version: "0.1.0"
 

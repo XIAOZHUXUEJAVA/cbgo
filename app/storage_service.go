@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"clipboard-manager/storage"
+	"cbgo/storage"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 

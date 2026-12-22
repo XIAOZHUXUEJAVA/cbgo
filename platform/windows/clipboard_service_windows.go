@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"clipboard-manager/clipboard"
+	"cbgo/clipboard"
 )
 
 const (

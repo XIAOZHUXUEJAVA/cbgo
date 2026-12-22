@@ -5,3 +5,7 @@ import * as HistoryService from "./historyservice.js";
 export {
     HistoryService
 };
+
+export type {
+    DailyActivity
+} from "./models.js";

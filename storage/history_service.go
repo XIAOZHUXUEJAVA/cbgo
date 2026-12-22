@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"clipboard-manager/clipboard"
+	"cbgo/clipboard"
 )
 
 // HistoryService exposes persistent history to the Wails frontend.
@@ -22,6 +22,14 @@ func (s *HistoryService) GetHistory() ([]clipboard.Item, error) {
 		return nil, fmt.Errorf("history store is not initialized")
 	}
 	return s.store.List(100)
+}
+
+// GetDailyActivity returns per-day record counts for the last days including today.
+func (s *HistoryService) GetDailyActivity(days int) ([]DailyActivity, error) {
+	if s == nil || s.store == nil {
+		return nil, fmt.Errorf("history store is not initialized")
+	}
+	return s.store.DailyActivity(days)
 }
 
 // ToggleFavorite changes the favorite state for one history record.

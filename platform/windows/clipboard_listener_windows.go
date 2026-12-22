@@ -12,7 +12,7 @@ import (
 	"time"
 	"unsafe"
 
-	"clipboard-manager/clipboard"
+	"cbgo/clipboard"
 )
 
 const (

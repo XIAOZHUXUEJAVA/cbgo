@@ -8,14 +8,14 @@
   IgnorableNamespaces="uap3">
   
   <Identity 
-    Name="com.clipboardmanager.app"
-    Publisher="CN=Clipboard Manager"
+    Name="com.cbgo.app"
+    Publisher="CN=cbgo"
     Version="0.1.0.0" 
     ProcessorArchitecture="x64" />
   
   <Properties>
-    <DisplayName>Clipboard Manager</DisplayName>
-    <PublisherDisplayName>Clipboard Manager</PublisherDisplayName>
+    <DisplayName>cbgo</DisplayName>
+    <PublisherDisplayName>cbgo</PublisherDisplayName>
     <Description>Local-first Windows clipboard manager</Description>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -29,9 +29,9 @@
   </Resources>
   
   <Applications>
-    <Application Id="com.clipboardmanager.app" Executable="clipboard_manager.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="com.cbgo.app" Executable="cbgo.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Clipboard Manager"
+        DisplayName="cbgo"
         Description="Local-first Windows clipboard manager"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -41,7 +41,7 @@
       </uap:VisualElements>
       
       <Extensions>
-        <desktop:Extension Category="windows.fullTrustProcess" Executable="clipboard_manager.exe" />
+        <desktop:Extension Category="windows.fullTrustProcess" Executable="cbgo.exe" />
         
         
       </Extensions>

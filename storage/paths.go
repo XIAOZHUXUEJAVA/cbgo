@@ -11,7 +11,8 @@ import (
 )
 
 const (
-	appDirName            = "Clipboard Manager"
+	appDirName            = "cbgo"
+	legacyAppDirName      = "Clipboard Manager"
 	defaultDatabaseName   = "clipboard.db"
 	imagesDirectoryName   = "images"
 	configFileName        = "config.json"
@@ -223,6 +224,25 @@ func MigrateData(store *Store, target string, overwrite bool) (string, error) {
 	}
 	cleanupTemp = false
 	return target, nil
+}
+
+// migrateLegacyAppData moves the previous default app directory, including
+// config.json, database and images, when the new default directory is absent.
+func migrateLegacyAppData(defaultDir string) error {
+	legacyDir := filepath.Join(filepath.Dir(defaultDir), legacyAppDirName)
+	if samePath(legacyDir, defaultDir) {
+		return nil
+	}
+	if _, err := os.Stat(legacyDir); err != nil {
+		return nil
+	}
+	if _, err := os.Stat(defaultDir); err == nil {
+		return nil
+	}
+	if err := os.Rename(legacyDir, defaultDir); err != nil {
+		return fmt.Errorf("migrate legacy app data: %w", err)
+	}
+	return nil
 }
 
 func migrateLegacyDatabase(defaultDir string) error {

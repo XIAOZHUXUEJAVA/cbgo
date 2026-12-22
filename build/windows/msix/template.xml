@@ -8,15 +8,15 @@
         AllowPromptForPassword="false">
     </Settings>
     <Installer
-        Path="clipboard_manager.exe"
+        Path="cbgo.exe"
         Arguments=""
-        InstallLocation="C:\Program Files\Clipboard Manager\Clipboard Manager">
+        InstallLocation="C:\Program Files\cbgo\cbgo">
     </Installer>
     <PackageInformation
-        PackageName="Clipboard Manager"
-        PackageDisplayName="Clipboard Manager"
-        PublisherName="CN=Clipboard Manager"
-        PublisherDisplayName="Clipboard Manager"
+        PackageName="cbgo"
+        PackageDisplayName="cbgo"
+        PublisherName="CN=cbgo"
+        PublisherDisplayName="cbgo"
         Version="0.1.0.0"
         PackageDescription="Local-first Windows clipboard manager">
         <Capabilities>
@@ -25,10 +25,10 @@
         </Capabilities>
         <Applications>
             <Application
-                Id="com.clipboardmanager.app"
+                Id="com.cbgo.app"
                 Description="Local-first Windows clipboard manager"
-                DisplayName="Clipboard Manager"
-                ExecutableName="clipboard_manager.exe"
+                DisplayName="cbgo"
+                ExecutableName="cbgo.exe"
                 EntryPoint="Windows.FullTrustApplication">
                 
             </Application>
@@ -41,13 +41,13 @@
         </Dependencies>
         <Properties>
             <Framework>false</Framework>
-            <DisplayName>Clipboard Manager</DisplayName>
-            <PublisherDisplayName>Clipboard Manager</PublisherDisplayName>
+            <DisplayName>cbgo</DisplayName>
+            <PublisherDisplayName>cbgo</PublisherDisplayName>
             <Description>Local-first Windows clipboard manager</Description>
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>
     </PackageInformation>
-    <SaveLocation PackagePath="clipboard_manager.msix" />
+    <SaveLocation PackagePath="cbgo.msix" />
     <PackageIntegrity>
         <CertificatePath></CertificatePath>
     </PackageIntegrity>

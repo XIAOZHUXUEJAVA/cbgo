@@ -1,39 +1,41 @@
-# Clipboard Manager
+# cbgo
 
-Windows-only clipboard manager built with Go, Wails v3, React and TypeScript.
+cbgo（clipboard using go language）是一个本地优先的 Windows 剪切板管理器，使用 Go、Wails v3、React 和 TypeScript 实现。
 
-## Current status
+## 功能
 
-The Windows clipboard listener and clipboard writer MVP are implemented. The application now creates a hidden message-only window, listens for `WM_CLIPBOARDUPDATE`, captures Unicode text and DIB/DIBV5 images, saves images under `%TEMP%\clipboard-manager-demo\`, and republishes captured images as both image data and `CF_HDROP`. This means an image copied while the app is running can be pasted into an Explorer folder with `Ctrl+V` to create the saved PNG.
+- 监听系统剪贴板，自动记录复制的文本和图片
+- 捕获的图片保存到本地，运行期间可直接粘贴为文件
+- 历史记录持久化到本地 SQLite，默认保留最近 100 条
+- 支持搜索、收藏、删除和记录详情查看
+- 提供概览统计、设置页，可自定义全局快捷键（默认 `Ctrl+Shift+M`）与数据目录
 
-The current MVP includes a shadcn-style dashboard, in-memory live updates, and SQLite persistence for the latest 100 clipboard metadata records. Captured image files are still written to `%TEMP%\clipboard-manager-demo\`; tray integration, global hotkeys, favorites, deletion, and re-copy actions are planned next.
-
-## Requirements
+## 运行环境
 
 - Windows 10/11
-- Go 1.26+
-- Node.js LTS and npm
-- Wails v3.0.0
-- Microsoft WebView2 Runtime
+- WebView2 Runtime（Windows 11 和较新的 Windows 10 已自带）
 
-## Commands
+## 开发
 
-From the repository root in PowerShell:
+需要 Go 1.26+、Node.js 与 npm、Wails v3.0.0。
 
 ```powershell
 $env:PATH = "$(go env GOPATH)\bin;$env:PATH"
-wails3 doctor
 wails3 dev
 ```
 
-Build the Windows executable:
+## 构建
 
 ```powershell
 cd frontend
 npm install
 npm run build
 cd ..
-go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o bin/clipboard-manager.exe
+go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o bin/cbgo.exe
 ```
 
-The application is intentionally Windows-only. Non-Windows Wails build targets are not part of this project.
+也可以使用 `wails3 task build`，它会同时生成图标、版本信息与 Windows 清单。
+
+## 数据存储
+
+默认存放在 `%LOCALAPPDATA%\cbgo\`，包含 `clipboard.db`、`images/` 和 `config.json`，可在设置页修改数据目录。

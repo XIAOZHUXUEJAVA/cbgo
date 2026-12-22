@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 
-	"clipboard-manager/clipboard"
+	"cbgo/clipboard"
 )
 
 // HistoryStore is the persistence boundary needed by CaptureService.

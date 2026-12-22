@@ -1,7 +1,7 @@
 import { Events } from "@wailsio/runtime";
-import { ClipboardService } from "../../../bindings/clipboard-manager/platform/windows";
-import type { Item as ClipboardItem } from "../../../bindings/clipboard-manager/clipboard";
-import { HistoryService } from "../../../bindings/clipboard-manager/storage";
+import { ClipboardService } from "../../../bindings/cbgo/platform/windows";
+import type { Item as ClipboardItem } from "../../../bindings/cbgo/clipboard";
+import { HistoryService } from "../../../bindings/cbgo/storage";
 
 export const clipboardApi = {
   getHistory: () => HistoryService.GetHistory(),

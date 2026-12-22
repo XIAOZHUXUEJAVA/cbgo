@@ -1,6 +1,6 @@
 import { Clipboard, Search, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ShortcutService } from "../../../../bindings/clipboard-manager/app";
+import { ShortcutService } from "../../../../bindings/cbgo/app";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
