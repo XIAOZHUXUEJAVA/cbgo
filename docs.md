@@ -1,20 +1,34 @@
-# Clipboard Manager — Windows 剪切板管理器工程设计文档
+# cbgo — Windows 剪切板管理器工程设计文档
 
-> 一个本地优先、面向 Windows 的剪切板历史管理工具。支持文本、富文本、图片和文件列表历史，提供搜索、收藏、重新复制、系统托盘、全局快捷键，以及将图片作为真实文件粘贴到 Windows 文件夹的能力。
+> cbgo（clipboard using go language）是一个本地优先的 Windows 剪切板管理器，使用 Go、Wails v3、React 和 TypeScript 实现。
+
+文档最后更新：2026-12-23，对应版本 `0.1.0`。
+
+本文档描述当前代码已经实现的结构和行为；尚未实现、只作为后续方向的内容会明确标注「规划中」。规划内容不代表当前版本已承诺或已具备的能力。
 
 ---
 
-## 0. 文档状态
+## 0. 当前实现概览
 
-- 文档类型：工程设计基线
-- 目标平台：Windows 10 / Windows 11
-- 首个发布架构：Windows x64
-- 后续架构：Windows ARM64
-- 产品形态：桌面程序 + 系统托盘后台进程
-- 数据策略：默认仅保存在本机，不上传剪切板内容
-- MVP 原则：先验证 Windows 剪切板和文件粘贴，再完善 UI 和视觉效果
+已实现：
 
-本项目当前只支持 Windows，不提前引入 macOS/Linux 的平台抽象复杂度。
+- Windows 剪切板监听：自动记录 Unicode 文本、文件列表、图片（DIB / DIBV5 / BMP / PNG），并对 GIF 动图原样保存以保真动画。
+- 图片持久化：按设置保存为 PNG / JPEG / BMP；GIF 不重新编码，直接保存原始字节。
+- 本地 SQLite 存储历史元数据，图片文件存放在数据目录的 `images/` 下，路径以相对路径保存。
+- 主窗口：概览统计与近 7 天复制活动、分类浏览（全部 / 文本 / 图片 / 文件 / 收藏）、搜索、收藏、删除、按全部或按月份清空、图片预览和记录详情。
+- 快速剪切板窗口：通过全局快捷键（默认 `Ctrl+Shift+M`）唤起，键盘选择后写入剪切板，并向唤起前的前台窗口发送 `Ctrl+V` 完成粘贴。
+- 桌面集成：系统托盘常驻、单实例、关闭主窗口隐藏到托盘、Mica 半透明窗口、无边框快速剪切板窗口。
+- 设置页：全局快捷键录制与冲突回滚、数据目录查看 / 切换 / 恢复默认 / 迁移并重启、图片保存格式选择。
+- 构建：可生成 `bin/cbgo.exe`，内嵌图标、版本信息与 Windows 清单。
+
+规划中（尚未实现）：
+
+- HTML / RTF 富文本记录、来源应用识别与敏感应用排除。
+- 内容哈希去重、`use_count` / `last_seen_at` 等使用信息、FTS5 全文搜索、后端分页。
+- 启动恢复扫描、临时文件原子写入、存储配额与自动清理。
+- 暂停 / 恢复监听、开机启动、扩展托盘菜单、记住窗口位置与大小、深色主题。
+- 安装包（NSIS / MSIX）、WebView2 检测安装、代码签名、ARM64 发布、自动更新。
+- 结构化本地日志；当前使用 Go 标准库 `log` 输出到控制台。
 
 ---
 
@@ -22,765 +36,655 @@
 
 ### 1.1 产品定位
 
-Clipboard Manager 是一款 Windows 桌面剪切板增强工具。
+cbgo 是一个本地优先的 Windows 桌面剪切板增强工具。
 
 核心体验：
 
 > 复制即记录，截图即保存，随时搜索，随处粘贴。
 
-### 1.2 MVP 必须支持
+### 1.2 当前版本覆盖
 
 - 自动记录 Unicode 文本。
-- 自动记录常见图片内容。
-- 图片持久化到本地文件。
-- 保存历史元数据到 SQLite。
-- 查看、搜索、删除和收藏历史记录。
-- 从历史记录重新复制文本、图片和文件列表。
-- 支持系统托盘常驻。
-- 支持全局快捷键打开历史窗口。
-- 图片可以在 Windows 资源管理器中通过 `Ctrl + V` 粘贴为真实图片文件。
+- 自动记录剪贴板图片，并支持 GIF 动图保真。
+- 记录 `CF_HDROP` 文件列表。
+- 图片持久化到本地文件，历史元数据保存到 SQLite。
+- 查看、搜索、删除、收藏、按月清空历史记录。
+- 从快速剪切板重新复制文本、图片和文件，并自动粘贴到之前的活动窗口。
+- 图片在 Windows 资源管理器中可通过 `Ctrl + V` 粘贴为真实图片文件。
 - 应用重启后历史记录和图片仍然存在。
-- 应用退出后不应删除用户历史图片。
+- 应用退出后不删除用户历史图片。
 
-### 1.3 第一版暂不承诺
+### 1.3 规划中能力
 
-以下能力可以在后续版本实现，不应阻塞 MVP：
-
-- macOS/Linux 支持。
-- 云同步。
-- 多设备同步。
-- 虚拟文件的延迟渲染。
-- `CFSTR_FILEDESCRIPTOR` / `CFSTR_FILECONTENTS` 虚拟文件机制。
-- 本地数据加密。
+- 富文本（HTML / RTF）历史。
+- 虚拟文件延迟渲染和 `CFSTR_FILEDESCRIPTOR` / `CFSTR_FILECONTENTS`。
+- 云同步、多设备同步、本地数据加密。
 - OCR、翻译、AI 分类。
-- 浏览器扩展。
-- 多用户共享数据库。
+- macOS / Linux 支持。
 
 ### 1.4 设计原则
 
-1. **本地优先**：不依赖云服务，默认不上传剪切板内容。
-2. **Windows 原生优先**：剪切板、快捷键、托盘和窗口生命周期由 Go/Win32 处理。
-3. **异步处理**：剪切板监听线程只负责接收事件，不执行耗时操作。
-4. **可恢复**：程序崩溃、文件写入失败或数据库异常后，能够在下次启动时恢复或清理。
-5. **数据透明**：明确展示数据保存目录、清理策略和隐私边界。
-6. **先验证核心风险**：优先验证多格式剪切板和资源管理器粘贴，不先堆叠 UI 功能。
-7. **不过度抽象**：第一版只抽象真实存在的平台差异和业务边界。
+1. 本地优先：不依赖云服务，默认不上传剪切板内容。
+2. Windows 原生优先：剪切板、窗口焦点、快捷键和托盘等能力由 Go / Win32 处理。
+3. 异步处理：剪切板监听线程只负责接收通知，读取、解码、保存和写库在 Worker 中完成。
+4. 可恢复：配置损坏或数据目录不可用时回退到默认目录并提示用户。
+5. 数据透明：设置页展示当前数据目录，清空操作明确说明影响范围。
+6. 不过度抽象：只抽象真实存在的平台差异和业务边界。
 
 ---
 
-## 2. 用户和开发环境依赖
+## 2. 运行与开发环境
 
 ### 2.1 最终用户依赖
 
-发布为安装包后，最终用户不需要安装：
+- Windows 10 / Windows 11。
+- WebView2 Runtime（Windows 11 和较新的 Windows 10 已自带）。
 
-- Go；
-- Node.js；
-- npm/pnpm；
-- SQLite；
-- Wails CLI。
+最终用户不需要安装 Go、Node.js、npm、SQLite 或 Wails CLI。SQLite 使用纯 Go 驱动，随程序一起编译。
 
-React、TypeScript、CSS 和相关前端依赖会在构建时生成并随应用打包。SQLite 数据库引擎会随程序一起提供。
-
-应用依赖 Microsoft WebView2 Runtime 进行 UI 渲染。安装包必须在安装或首次启动时检测 WebView2：
-
-- 已安装：直接启动应用；
-- 未安装且可以联网：下载安装 Evergreen Runtime；
-- 未安装且无法联网：提供包含 WebView2 Runtime 的离线安装包，或者给出清晰的错误提示。
-
-应用不能因为普通用户没有安装 Go/Node.js 而无法运行。
+规划中：安装包在安装或首次启动时检测 WebView2，并提供在线安装或离线安装包处理。
 
 ### 2.2 开发环境
 
-建议固定并记录以下版本：
+当前项目使用的主要版本：
 
 ```text
-Windows 10/11
+Windows 10/11 x64
 Go 1.26.x
-Wails v3.0.x
-Node.js 22 LTS 或项目实际验证过的 LTS 版本
-npm / pnpm（二选一，并在项目中固定）
+Wails v3.0.0
+Node.js / npm
 WebView2 Runtime
-NSIS（仅构建 NSIS 安装包时需要）
 ```
 
-具体版本必须记录在：
+前端依赖版本记录在 `frontend/package.json`：
 
-- `go.mod`；
-- `package.json`；
-- lock 文件；
-- CI 构建配置；
-- 发布说明。
+- React 18.2
+- TypeScript 5.2
+- Vite 8.2
+- Tailwind CSS 4.3
+- `@wailsio/runtime` 3.0.0
+- lucide-react
+
+后端依赖版本记录在 `go.mod`：
+
+- `github.com/wailsapp/wails/v3 v3.0.0`
+- `modernc.org/sqlite v1.64.0`
 
 ### 2.3 构建依赖约束
 
-第一版优先使用纯 Go SQLite 驱动，默认关闭 CGO，以降低 Windows 构建和发布复杂度。
-
-如果未来改用需要 CGO 的 SQLite 驱动，必须在文档中明确：
-
-- Windows C 编译器要求；
-- 本地开发安装步骤；
-- CI 构建镜像；
-- x64/ARM64 交叉编译方案；
-- 用户端是否受到影响。
+使用纯 Go SQLite 驱动 `modernc.org/sqlite`，不依赖 CGO，降低 Windows 构建复杂度。当前只支持 Windows，保留 `platform/windows/clipboard_listener_stub.go` 作为非 Windows 构建桩。
 
 ---
 
 ## 3. 技术选型
 
-| 领域 | 选型 | 说明 |
+| 领域 | 选型 | 当前使用情况 |
 |---|---|---|
-| 核心语言 | Go | 系统能力、后台任务、存储和业务逻辑 |
-| 桌面框架 | Wails v3 | 原生窗口、前后端绑定、托盘和应用生命周期 |
-| 前端框架 | React | 历史列表、搜索、设置和交互界面 |
+| 核心语言 | Go | 系统能力、后台监听、存储和业务逻辑 |
+| 桌面框架 | Wails v3 | 原生窗口、前后端绑定、托盘、单实例、全局快捷键、目录选择 |
+| 前端框架 | React 18 | 主窗口和快速剪切板界面 |
 | 前端语言 | TypeScript | 类型约束 |
-| 样式 | Tailwind CSS | UI 样式 |
-| UI 组件 | shadcn/ui | 组件源码纳入项目，不依赖远程运行时 |
-| 前端状态 | Zustand | UI 状态和查询状态 |
-| 数据库 | SQLite | 本地元数据和搜索索引 |
-| 数据访问 | `database/sql` | 统一数据库访问接口 |
-| SQLite 驱动 | 纯 Go SQLite 驱动 | 第一版优先避免 CGO |
-| 图片处理 | Go 标准库 + 必要的图片库 | 解码、编码、尺寸读取和缩略图 |
-| Windows API | Win32 / User32 / Shell / OLE/COM | 剪切板、窗口、快捷键、托盘和文件粘贴 |
-| 安装包 | NSIS | 第一版优先，后续可增加 MSIX |
-| 日志 | 结构化本地日志 | 默认不记录完整剪切板内容 |
+| 构建工具 | Vite 8 | 开发服务器与生产构建 |
+| 样式 | Tailwind CSS 4 | 界面样式，基于 CSS 变量 |
+| UI 组件 | 项目内自定义组件 | `frontend/src/components/ui`，采用 shadcn 风格，不依赖远程运行时 |
+| 前端状态 | React Hooks | 未引入 Zustand，状态由自定义 Hooks 管理 |
+| 数据库 | SQLite | 本地历史元数据 |
+| 数据访问 | `database/sql` | 单连接，避免监听 Worker 与前端调用写锁竞争 |
+| SQLite 驱动 | `modernc.org/sqlite` | 纯 Go，无 CGO |
+| 图片处理 | Go 标准库 + 自实现 BMP 编解码 | 解码 DIB / PNG / JPEG / GIF / BMP，编码 PNG / JPEG / BMP |
+| Windows API | Win32 / User32 / Kernel32 / GDI32 | 剪切板监听与读写、窗口前台激活、`CF_HDROP` 文件列表 |
+| 图标 | lucide-react | 界面图标；应用图标位于 `build/windows/icon.ico` |
+| 日志 | Go 标准库 `log` | 输出运行日志；结构化本地日志为规划中 |
+| 安装包 | Wails 模板中的 NSIS / MSIX 配置 | 尚未作为发布流程完成 |
 
-### 3.1 选型边界
+### 3.1 分层边界
 
-- Go 负责所有核心业务和 Windows 系统能力。
-- React 只负责展示、交互和前端状态。
+- Go 负责核心业务和 Windows 系统能力。
+- React 只负责展示、交互和前端界面状态。
 - React 不直接监听 Windows 剪切板。
 - 剪切板监听不依赖主窗口是否打开。
-- Windows 专有逻辑集中在 `platform/windows` 适配层。
-- 数据库和图片文件分开存储。
-- 前端不直接访问 SQLite 或本地文件系统。
-- 所有前端调用通过明确的 Wails Binding 或事件接口完成。
+- Windows 专有逻辑集中在 `platform/windows`。
+- 前端不直接访问 SQLite 或本地文件系统，图片通过本地资源路由 `/clipboard-image/<id>` 与 `/clipboard-thumbnail/<id>` 提供。
+- 前后端通过 Wails Binding 和事件 `clipboard:item-added` 通信。
 
 ---
 
 ## 4. 总体架构
 
 ```text
-┌─────────────────────────────────────────────┐
-│ React UI                                    │
-│ History / Search / Favorites / Settings     │
-└──────────────────────┬──────────────────────┘
+┌──────────────────────────────────────────────┐
+│ React 前端                                    │
+│ MainWindow / QuickClipboard / Settings       │
+│ 通过 frontend/bindings 调用 Go 服务与事件      │
+└──────────────────────┬───────────────────────┘
                        │ Wails Bindings / Events
-┌──────────────────────▼──────────────────────┐
-│ Application Layer                           │
-│ ClipboardService                            │
-│ HistoryService / SearchService              │
-│ SettingsService / WindowService             │
-└───────────────┬──────────────────┬──────────┘
-                │                  │
-┌───────────────▼────────┐ ┌───────▼─────────┐
-│ Domain / Models         │ │ Event Bus       │
-│ ClipboardItem           │ │ UI notifications│
-│ CaptureJob              │ │ lifecycle events│
-│ StoragePolicy           │ └─────────────────┘
-└───────────────┬─────────┘
-                │
-┌───────────────▼─────────────────────────────┐
-│ Infrastructure                             │
-│ SQLite Repository / Migrations              │
-│ File Storage / Thumbnail Worker            │
-│ Capture Queue / Cleanup Worker              │
-└───────────────┬─────────────────────────────┘
-                │
-┌───────────────▼─────────────────────────────┐
-│ Windows Platform Adapters                  │
-│ Clipboard Listener / Clipboard Reader      │
-│ Clipboard Writer / Global Hotkey           │
-│ System Tray / Window / Single Instance     │
-│ Startup Registration / Process Inspection  │
-└─────────────────────────────────────────────┘
+┌──────────────────────▼───────────────────────┐
+│ Application / Services                        │
+│ storage.HistoryService   历史查询与清理        │
+│ app.CaptureService       持久化并发布新记录    │
+│ app.StorageService       数据目录与图片格式    │
+│ app.ShortcutService      全局快捷键            │
+│ windows.ClipboardService 写剪切板并自动粘贴    │
+└───────┬──────────────────────────┬───────────┘
+        │                          │
+┌───────▼─────────┐      ┌─────────▼───────────┐
+│ storage.Store    │      │ platform/windows    │
+│ SQLite / 图片    │      │ 监听 / 读写 / 格式   │
+│ 配置 / 缩略图    │      │ Win32 / GDI / COM   │
+└─────────────────┘      └─────────────────────┘
+        │
+┌───────▼──────────────────────────────────────┐
+│ 主进程 main.go / desktop.go / assets.go        │
+│ 窗口、托盘、单实例、Mica、图片资源中间件         │
+└──────────────────────────────────────────────┘
 ```
 
-### 4.1 启动流程
+### 4.1 模块职责
+
+- `main.go`：初始化存储、Wails 应用、单实例、服务注册、剪切板监听器、托盘、窗口和全局快捷键。
+- `desktop.go`：主窗口与快速剪切板窗口的创建和生命周期，托盘菜单，快速窗口定位与焦点处理。
+- `assets.go`：嵌入前端构建产物与图标，提供 `/clipboard-image/<id>` 和 `/clipboard-thumbnail/<id>` 路由。
+- `win32_foreground.go`：快速窗口置前与焦点强制激活（`AttachThreadInput` 等）。
+- `clipboard/`：应用级记录模型与图片格式编解码（PNG / JPEG / BMP / GIF 解码）。
+- `platform/windows/`：消息窗口监听、剪切板读取与写入、多格式输出、DIB / BMP 处理。
+- `storage/`：数据目录与配置、SQLite 初始化和数据迁移、历史记录读写、活动统计、缩略图和记录清理。
+- `app/`：捕获后持久化流程、设置服务（数据目录、图片格式）、全局快捷键服务与应用重启。
+- `frontend/`：React 界面、业务 API 封装、Hooks、对话框和设置页分组组件。
+
+### 4.2 启动流程
 
 ```text
 main
  ↓
-读取应用目录和配置
+storage.Open()
+  ├─ 尝试迁移旧默认目录与旧数据库
+  ├─ 读取 config.json 中的数据目录覆盖项
+  ├─ 打开 SQLite（单连接）
+  ├─ 创建表和索引，补齐 paths 列
+  └─ 迁移历史记录的绝对图片路径
  ↓
-创建单实例 Mutex
+创建 Wails 应用（名称 cbgo、单实例、图标、前端资源、图片中间件）
  ↓
-初始化日志
+注册 HistoryService、StorageService
  ↓
-打开 SQLite 并执行数据库迁移
+创建 CaptureService 并启动 Windows Clipboard Listener
  ↓
-检查并恢复未完成任务
+创建主窗口和系统托盘
  ↓
-初始化文件存储
+创建快速剪切板控制器（窗口延迟创建）
  ↓
-启动 Capture Queue / Cleanup Worker
+注册 ClipboardService
  ↓
-初始化 Windows Clipboard Listener
+初始化并注册全局快捷键
  ↓
-注册全局快捷键和系统托盘
- ↓
-创建或隐藏主窗口
+wailsApp.Run()
 ```
 
-如果发现已有实例：
+单实例通过 Wails `SingleInstance` 实现，`UniqueID` 为 `com.cbgo.app`。已有实例运行时，第二次启动会触发 `OnSecondInstanceLaunch`，把已有实例的主窗口显示并聚焦，然后当前进程退出。
 
-1. 向已有实例发送“显示主窗口”命令；
-2. 当前进程退出；
-3. 不允许两个进程同时监听剪切板或写入同一个数据库。
+### 4.3 退出流程
 
-### 4.2 关闭流程
-
-```text
-用户点击退出
- ↓
-停止接收新的剪切板任务
- ↓
-注销全局快捷键
- ↓
-停止 Clipboard Listener
- ↓
-等待有限时间内的后台任务完成
- ↓
-刷新日志和数据库
- ↓
-注销系统托盘
- ↓
-关闭应用
-```
-
-“关闭主窗口”和“退出程序”必须是两个不同操作：
-
-- 关闭主窗口：隐藏窗口，程序继续在托盘运行；
-- 退出程序：停止后台能力并结束进程。
+- 主窗口关闭按钮：隐藏主窗口，继续在托盘运行。
+- 快速剪切板窗口关闭按钮或 `Esc`：隐藏快速窗口，程序继续运行。
+- 托盘菜单「退出 cbgo」：设置 `quitting` 标志后调用 `wailsApp.Quit()`。
+- 应用退出时停止剪切板监听并关闭 SQLite 连接。历史图片不会在退出时删除。
 
 ---
 
-## 5. Windows 剪切板监听设计
+## 5. Windows 剪切板监听
 
 ### 5.1 监听机制
 
-不得依赖定时轮询剪切板。Windows 监听器应使用：
+监听器不使用轮询，位于 `platform/windows/clipboard_listener_windows.go`：
 
-- 独立的 Windows 线程；
-- message-only window 或隐藏窗口；
-- `AddClipboardFormatListener`；
-- Windows 消息循环；
-- `WM_CLIPBOARDUPDATE`。
-
-监听线程只负责接收通知并把任务放入队列，不直接解码图片、写文件或写数据库。
-
-```text
-WM_CLIPBOARDUPDATE
-        ↓
-读取 clipboard sequence number
-        ↓
-检查是否为应用自身写入
-        ↓
-创建 CaptureJob
-        ↓
-放入有界队列
-        ↓
-监听线程立即返回
-```
+- 在独立且锁定 OS 线程的 Goroutine 中注册窗口类并创建 message-only 隐藏窗口。
+- 调用 `AddClipboardFormatListener` 监听剪切板变化。
+- 收到 `WM_CLIPBOARDUPDATE` 后读取 `GetClipboardSequenceNumber`，把序列号放入带缓冲的通道 `jobs`（容量 16）。
+- 通道满时丢弃当前通知并记录日志。
+- 监听线程只投递序列号；读取、解码、保存文件与数据库写入由单独的 `captureWorker` Goroutine 执行。
 
 ### 5.2 读取流程
 
-Worker 从队列中取出任务后：
+`captureWorker` 处理序列号时：
 
-1. 尝试打开剪切板；
-2. 如果被其他程序占用，采用有限次数的指数退避重试；
-3. 读取当前可用格式；
-4. 记录剪切板 sequence number；
-5. 复制所需数据到应用自己的内存；
-6. 关闭剪切板；
-7. 在剪切板之外进行解析、哈希、图片保存和数据库写入。
-
-不能长期持有剪切板锁，也不能把图片解码和数据库事务放在剪切板打开期间执行。
+1. 跳过与上一次相同的序列号。
+2. 如果处于应用自身写入抑制窗口内，跳过该通知。
+3. 调用 `OpenClipboard` 打开剪切板，失败时有限重试：最多 5 次，间隔为 `attempt * 25ms`。
+4. 在剪切板打开期间只把原始数据复制到进程内存，然后立即 `CloseClipboard`。
+5. 在剪切板关闭之后进行 GIF 校验、图片解码、编码、文件保存和记录发布。
 
 ### 5.3 支持的输入格式
 
-MVP 支持：
+| 类型 | 读取格式 | 说明 |
+|---|---|---|
+| 文本 | `CF_UNICODETEXT` | Unicode 文本 |
+| 文件列表 | `CF_HDROP` | UTF-16 或 ANSI 文件列表，解析 `DROPFILES` |
+| GIF 动图 | 注册格式 `GIF`，或 `CF_HDROP` 中文件头为 GIF 的文件 | 原样保存，不重新编码 |
+| 图片 | `CF_DIBV5`、`CF_DIB`、注册格式 `PNG`、`CF_BITMAP` | 优先 DIBV5 / DIB，其次 PNG，最后通过 `GetDIBits` 转换 `CF_BITMAP` |
 
-- Unicode 文本；
-- HTML 或 RTF，至少先实现一种；
-- PNG；
-- JPEG；
-- BMP；
-- `CF_HDROP` 文件列表。
+当前不读取 HTML / RTF 富文本格式，规划中支持。
 
-后续根据真实应用测试再扩展其他格式。
+### 5.4 捕获优先级
 
-### 5.4 自身写入抑制
+读取完成后按以下顺序决定记录类型：
 
-重新复制历史记录时，程序自身会修改剪切板，必须避免立即把这次写入再次记录为新历史。
+1. 存在 GIF 数据（剪切板的 `GIF` 格式，或文件列表中的 GIF 文件）：校验 `gif.DecodeAll` 后保存原始 `.gif` 文件，生成图片记录。
+2. 没有图片数据且存在文本：生成文本记录。
+3. 没有图片和文本且存在文件列表：生成文件记录，预览为第一个文件名或“文件名 等 N 个文件”。
+4. 存在图片数据：解码后按设置的格式保存，生成图片记录。
 
-不能只依赖内容哈希。建议同时使用：
+注意：普通图片文件通过资源管理器复制时，剪切板通常只有 `CF_HDROP`，因此记录为文件记录；GIF 文件是例外，会按 GIF 动图保存为图片记录。
 
-- 内部写入 generation/token；
-- clipboard sequence number；
-- 写入时间窗口；
-- 当前写入内容的格式和哈希。
+### 5.5 自身写入抑制与去重
 
-抑制逻辑必须有超时，避免异常情况下永久忽略后续剪切板事件。
+- `ClipboardListener` 维护 `suppressUntil` 时间窗口，默认 750ms。应用向剪切板写入历史记录或图片回写剪切板前设置该窗口，写入后再延长一次。
+- `captureWorker` 同时用 `lastSequence` 跳过重复的序列号通知。
+- 当前抑制机制是时间窗口 + 序列号，没有内容哈希和写入 token；规划中改为 generation / token、序列号与内容指纹共同判断，避免超时后误忽略或漏捕获。
 
-### 5.5 频繁复制和超大内容
+### 5.6 频繁复制与大小限制
 
-- Capture Queue 必须有最大长度；
-- 队列满时要丢弃或合并低优先级任务，并写入统计日志；
-- 图片读取必须限制最大宽度、高度和总内存；
-- 文本必须限制最大保存长度；
-- 图片解码失败不能让监听线程崩溃；
-- 单个任务失败不能阻塞后续任务。
-
----
-
-## 6. 图片持久化设计
-
-### 6.1 保存流程
-
-```text
-检测到图片
- ↓
-复制图片数据到应用内存
- ↓
-计算原始内容 hash
- ↓
-检查重复策略
- ↓
-写入 temp 文件
- ↓
-关闭文件并完成必要的校验
- ↓
-原子 rename 到最终路径
- ↓
-异步生成缩略图
- ↓
-写入 SQLite 元数据
- ↓
-发布 HistoryUpdated 事件
-```
-
-图片文件保存成功后才允许创建 `ready` 状态的历史记录。
-
-### 6.2 图片格式和路径
-
-默认保存为 PNG，保留原始格式信息：
-
-- PNG：保持透明通道；
-- JPEG：保留原始 JPEG，必要时另存标准预览；
-- BMP：可以转换为 PNG，但要记录原始格式；
-- 其他格式：无法安全解码时只记录失败信息，不产生无效历史。
-
-建议路径：
-
-```text
-%LOCALAPPDATA%\ClipboardManager\
-├── data\
-│   ├── clipboard.db
-│   └── images\
-│       └── 2026\
-│           └── 12\
-│               └── <item-id>.png
-├── cache\
-│   └── thumbnails\
-├── temp\
-├── logs\
-└── migrations\
-```
-
-所有路径必须由程序计算，不能把用户输入直接拼接成路径。文件名使用内部 ID，不使用原始剪切板文本。
-
-### 6.3 去重策略
-
-第一版定义：
-
-- 文本：按规范化后的文本内容 hash 去重；
-- 图片：按原始字节 hash 去重；
-- 文件列表：按有序文件路径列表、文件大小和修改时间生成指纹；
-- 相同内容再次复制时更新 `last_seen_at` 和 `use_count`，默认不产生无限重复记录；
-- 收藏记录不因为普通清理被删除。
-
-后续可以增加基于解码像素或感知哈希的图片去重，但不作为 MVP 要求。
-
-### 6.4 缩略图
-
-- 缩略图独立存储；
-- 缩略图生成在后台 Worker 中执行；
-- 缩略图生成失败不应让原图历史失效；
-- 原图存在但缩略图缺失时，启动恢复任务重新生成；
-- 前端只加载缩略图，不把原图全部放进全局状态。
+- 任务通道容量固定为 16，满时丢弃当前任务并写日志。
+- 单个剪切板数据块上限 256MB（`maxClipboardBytes`）。
+- 图片像素上限 1 亿像素（`maxClipboardPixels`）。
+- 文本读取没有额外的字符数上限，当前按剪切板内存大小限制。
+- 解码失败只记录日志，不导致监听线程退出。
+- 图片保存成功后会把保存好的图片按多格式写回剪切板（用于后续粘贴兼容），写回期间的剪切板通知由抑制窗口忽略，随后发布新记录。
 
 ---
 
-## 7. 图片粘贴到 Windows 文件夹
+## 6. 图片格式、持久化与缩略图
 
-### 7.1 MVP 目标
+### 6.1 保存格式
 
-用户从截图工具复制图片后：
+- 设置项 `image_format` 决定新捕获图片的保存格式：`png`（默认）、`jpeg`、`bmp`。
+- PNG 保留透明通道。
+- JPEG 以质量 90 编码，透明区域合成到白色背景。
+- BMP 以 24 位未压缩 BMP 编码，透明区域合成到白色背景；解码支持 24/32 位未压缩及 bitfields 格式。
+- GIF 始终保存原始字节，保留动画帧，不受 `image_format` 设置影响。
+- 修改图片格式只影响之后捕获的图片，已有记录不会被转换。
+
+### 6.2 图片文件路径
+
+- 图片保存在数据目录的 `images/` 子目录。
+- 文件名为 `clipboard-<YYYYMMDD-HHMMSS>.<纳秒>.<ext>`，例如 `clipboard-20261223-152301.711852700.png`，不使用剪切板文本命名。
+- 数据库保存图片路径时，位于数据目录内的路径转换为相对路径，读取时再解析为绝对路径，因此数据目录可以整体迁移。
+- 旧版本数据库中的绝对图片路径会在启动时迁移到当前 `images/` 目录并改为相对路径；旧默认目录 `%LOCALAPPDATA%\Clipboard Manager` 会在新目录不存在时重命名为 `%LOCALAPPDATA%\cbgo`。
+- 当前保存流程是直接写入目标文件后写数据库，尚未实现临时文件 + 原子 rename。
+
+### 6.3 缩略图
+
+- 缩略图按需生成，仅保存在进程内存中（`Store.thumbs`），不写入磁盘。
+- 通过 `/clipboard-thumbnail/<id>` 请求时生成：解码原图，把最长边缩放到不超过 256 像素，以 PNG 最快压缩级别编码。
+- 生成时使用容量为 2 的信号量限制并发，避免列表加载时同时解码多张大图。
+- 原图文件不存在或损坏时路由返回 404，前端回退为普通图标。
+- 启动后首次访问时重新生成缩略图，进程退出后缓存释放。
+
+### 6.4 支持解码的图片
+
+`clipboard.DecodeImage` 支持：
+
+- PNG、JPEG、GIF（使用 Go 标准库 `image` 包，GIF 取首帧用于缩略图和写剪切板）。
+- BMP（自实现解码，支持 24/32 位、未压缩/bitfields、top-down 与 bottom-up）。
+
+---
+
+## 7. 剪切板写入与粘贴
+
+### 7.1 快速剪切板粘贴流程
 
 ```text
-截图
+全局快捷键显示快速剪切板
  ↓
-图片进入系统剪切板
+显示前记录当前前台窗口句柄（RememberForegroundWindow）
  ↓
-Clipboard Manager 保存图片文件
+用户选择记录（点击或 Enter）
  ↓
-用户打开 Windows 文件夹
+按记录类型写入 Windows 剪切板
  ↓
-按 Ctrl + V
+恢复之前的前台窗口（SetForegroundWindow）
  ↓
-文件夹中生成图片文件
+等待约 80ms 后发送 Ctrl+V（keybd_event）
+ ↓
+隐藏快速剪切板窗口
 ```
+
+如果没有记录到前台窗口（例如尚未通过快捷键唤起），`Paste` 只写入剪切板，不发送 `Ctrl+V`。
 
 ### 7.2 多格式输出
 
-同一份剪切板内容应在一次剪切板写入生命周期中提供多个格式：
+一次写入生命周期内只调用一次 `EmptyClipboard`，并在同一打开会话中调用多次 `SetClipboardData`：
 
-- `CF_DIBV5`：供支持透明通道的图片粘贴；
-- `CF_DIB`：兼容部分旧应用；
-- `CF_HDROP`：指向已经存在的真实图片文件。
+| 记录类型 | 写入格式 |
+|---|---|
+| 文本 | `CF_UNICODETEXT` |
+| 图片（PNG / JPEG / BMP） | `CF_DIB`、`CF_DIBV5`、注册格式 `PNG`、`CF_HDROP`（指向保存的图片文件） |
+| GIF 动图 | 注册格式 `GIF`（原始字节）、`CF_HDROP`（指向保存的 `.gif` 文件） |
+| 文件列表 | `CF_HDROP`（UTF-16 `DROPFILES`） |
 
-标准剪切板可以在一次 `OpenClipboard` / `EmptyClipboard` 后多次调用 `SetClipboardData` 写入多个格式。不能在每次写格式时重复 `EmptyClipboard`，也不能用多个互相覆盖的数据对象进行写入。
+说明：
 
-### 7.3 第一版不实现虚拟文件
+- 非 GIF 图片写回剪切板时，`PNG` 格式使用真实 PNG 数据（原文件是 PNG 则直接复用，否则重新编码），`CF_DIB` 与 `CF_DIBV5` 使用 32 位像素数据。
+- 图片写回后，在资源管理器中按 `Ctrl + V` 会通过 `CF_HDROP` 生成真实文件；微信、Word、浏览器等应用可选择 DIB / PNG 格式粘贴。
+- 打开剪切板失败时最多重试 10 次，间隔为 `(attempt + 1) * 20ms`。
+- 先分配所有 `GlobalAlloc` 内存句柄，再打开剪切板，失败时释放剩余句柄。
 
-由于图片已经先保存为真实文件，第一版不需要实现：
+### 7.3 文件名与冲突
 
-- `CFSTR_FILEDESCRIPTOR`；
-- `CFSTR_FILECONTENTS`；
-- 虚拟文件延迟渲染；
-- 复杂的 OLE 虚拟文件对象。
+- `CF_HDROP` 指向数据目录 `images/` 中的实际保存文件，文件名由程序按时间生成。
+- 程序不自行处理资源管理器粘贴时的重名；由 Windows 资源管理器按系统规则处理重名。
+- 图片文件缺失或无法读取时，快速剪切板显示“写入剪切板失败，请重试”。
 
-这些能力留到后续版本，用于处理“不希望提前落地文件”或需要动态生成文件的场景。
+### 7.4 规划中
 
-### 7.4 必须验证的目标应用
-
-至少测试：
-
-- Windows 文件资源管理器；
-- 微信；
-- QQ；
-- Word；
-- Excel；
-- PowerPoint；
-- 浏览器输入区域；
-- Paint；
-- VS Code。
-
-需要记录每个应用实际选择了哪种剪切板格式，以及在 Windows 10/11 上的差异。
-
-### 7.5 文件名策略
-
-通过 `CF_HDROP` 粘贴到资源管理器时：
-
-- 默认文件名使用 `Clipboard_<timestamp>.png`；
-- 目标目录存在同名文件时遵循 Windows 的重名策略或生成唯一名称；
-- 不覆盖已有文件；
-- 目标目录无写权限时显示明确错误；
-- 文件路径过长时给出可理解的错误提示。
+- 虚拟文件（`CFSTR_FILEDESCRIPTOR` / `CFSTR_FILECONTENTS`）和延迟渲染。
+- 更细粒度的粘贴错误提示（权限不足、路径过长、文件已删除等）。
+- 主窗口直接复制 / 粘贴操作入口。
 
 ---
 
-## 8. 数据库设计
+## 8. 数据库与存储结构
 
-### 8.1 数据库设置
+### 8.1 数据目录
 
-建议：
+- 默认数据目录：`%LOCALAPPDATA%\cbgo\`。
+- 默认目录中存放 `clipboard.db`、`images/` 和可选的 `config.json`。
+- `%LOCALAPPDATA%\cbgo\config.json` 保存自定义数据目录覆盖项：
+
+```json
+{
+  "dataDir": "D:\\Data\\cpgo_data"
+}
+```
+
+- 自定义数据目录中存放 `clipboard.db` 与 `images/`；`config.json` 始终位于默认应用目录下。
+- 启动时如果配置的数据目录不可访问，会回退到默认目录并在设置页显示警告。
+- 数据目录初始化会创建目录并写入探测文件验证可写性；不能直接使用磁盘根目录。
+
+### 8.2 数据库表结构
+
+数据库使用 `modernc.org/sqlite`，`db.SetMaxOpenConns(1)`。当前不设置 WAL / `busy_timeout` 等额外 PRAGMA，版本化迁移脚本为规划中。
+
+`clipboard_items`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | TEXT PRIMARY KEY | 形如 `text-<sequence>-<纳秒>`、`image-...`、`file-...` |
+| type | TEXT | `text` / `image` / `file` |
+| preview | TEXT | 文本全文、图片文件名或文件列表预览 |
+| path | TEXT | 图片相对路径（或外部绝对路径） |
+| paths | TEXT | 文件列表的 JSON 字符串数组 |
+| width | INTEGER | 图片宽度，非图片为 0 |
+| height | INTEGER | 图片高度，非图片为 0 |
+| sequence | INTEGER | Windows 剪切板序列号 |
+| captured_at | TEXT | RFC3339Nano 时间戳 |
+| is_favorite | INTEGER | 0 / 1 |
+| created_at | TEXT | 数据库默认时间 |
+
+索引：
 
 ```sql
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
-PRAGMA busy_timeout = 3000;
+CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
+    ON clipboard_items(captured_at DESC);
 ```
 
-数据库必须使用版本化迁移，禁止依赖“启动时自动猜测表结构”。
-
-### 8.2 clipboard_items
+`app_settings`：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| id | TEXT | UUID 或 ULID，主键 |
-| type | TEXT | text / rich_text / image / files |
-| status | TEXT | pending / ready / failed / deleted |
-| content_hash | TEXT | 去重指纹 |
-| source_app_path | TEXT | 尽力识别的来源进程路径 |
-| source_app_name | TEXT | 来源应用名称 |
-| clipboard_sequence | INTEGER | Windows 剪切板序列号 |
-| created_at | INTEGER | UTC Unix 时间戳 |
-| last_seen_at | INTEGER | 最近一次观察时间 |
-| last_used_at | INTEGER | 最近一次重新复制时间 |
-| use_count | INTEGER | 使用次数 |
-| is_favorite | INTEGER | 0/1 |
-| error_message | TEXT | 失败时的非敏感错误信息 |
-
-### 8.3 clipboard_texts
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| item_id | TEXT | 外键 |
-| plain_text | TEXT | 纯文本 |
-| html_content | TEXT | HTML，可选 |
-| rtf_content | TEXT | RTF，可选 |
-
-### 8.4 clipboard_images
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| item_id | TEXT | 外键 |
-| original_path | TEXT | 原图路径 |
-| thumbnail_path | TEXT | 缩略图路径 |
-| mime_type | TEXT | image/png 等 |
-| original_format | TEXT | 原始格式 |
-| file_size | INTEGER | 文件大小 |
-| width | INTEGER | 图片宽度 |
-| height | INTEGER | 图片高度 |
-
-### 8.5 clipboard_files
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| item_id | TEXT | 外键 |
-| sort_order | INTEGER | 文件顺序 |
-| file_path | TEXT | 文件路径 |
-| file_name | TEXT | 文件名 |
-| file_size | INTEGER | 记录时文件大小 |
-| modified_at | INTEGER | 记录时修改时间 |
-| is_directory | INTEGER | 是否为目录 |
-
-### 8.6 settings
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| key | TEXT | 配置名称 |
+| key | TEXT PRIMARY KEY | 配置名称 |
 | value | TEXT | 配置值 |
-| updated_at | INTEGER | 更新时间 |
 
-敏感配置不写入日志。配置值可以使用 JSON，但需要有版本和校验。
+当前使用的设置键：
 
-### 8.7 搜索
+- `quick_clipboard_shortcut`：全局快捷键字符串，默认 `Ctrl+Shift+M`。
+- `image_format`：`png` / `jpeg` / `bmp`。
 
-- 文本内容使用 SQLite FTS5 或等效全文搜索方案；
-- 文件记录搜索文件名和路径；
-- 图片记录可以搜索来源应用、日期、尺寸和标签；
-- 搜索必须分页；
-- 搜索结果不能把完整超长文本全部送入前端状态。
+规划中表结构（`clipboard_texts`、`clipboard_images`、`clipboard_files`、`status`、`content_hash`、`source_app_*`、`last_seen_at`、`use_count` 等）尚未实现；当前所有信息合并存储在 `clipboard_items` 中。
+
+### 8.3 写入与读取
+
+- `Save` 使用 `INSERT ... ON CONFLICT(id) DO UPDATE`，每次捕获生成新 ID，因此当前不做内容去重。
+- `List(limit)` 按 `captured_at DESC, rowid DESC` 返回最新记录；`limit <= 0` 或 `> 1000` 时回退为 100。
+- `HistoryService.GetHistory()` 固定加载最新 100 条，前端也限制最多保留 100 条在内存中。
+- 数据库本身当前没有自动裁剪，超过 100 条的历史仍保存在 `clipboard_items` 中，但界面只显示最新 100 条。
+- 图片记录返回给前端前会把相对路径解析为绝对路径。
+- 搜索目前由前端在已加载的 100 条记录上过滤（匹配 `preview`、`type`、`paths`），没有后端搜索、FTS5 或分页。
+
+### 8.4 活动统计
+
+- `DailyActivity(days)`：按本地时区统计最近 N 天的每日记录数，默认 7 天，最多 90 天，缺失日期补 0；概览页显示近 7 天柱状图。
+- `MonthlyActivity()`：按本地月份统计记录数，按月份倒序返回；设置页「按月份清空」使用该列表。
+
+### 8.5 数据目录切换与迁移
+
+流程：
+
+1. 设置页调用 `PickDataDirectory` 打开系统文件夹选择框。
+2. `InspectDataDirectory` 规范化路径、创建目录并验证可写；如果目标已有 `clipboard.db`，检查 SQLite 文件头是否有效，并判断是否就是当前目录。
+3. 前端弹出确认框说明影响。
+4. `ChangeDataDirectory` 调用 `MigrateData(store, target, false)`：
+   - 目标已有数据库且 `overwrite=false`：校验后直接使用目标目录已有数据，不改写目标数据库。
+   - 目标没有数据库：使用 `VACUUM INTO` 生成数据库快照到临时文件，复制 `images/` 到目标目录，再把临时数据库重命名为 `clipboard.db`；失败时清理临时文件。
+5. 写入 `config.json` 保存新的数据目录。
+6. 调用 `RestartApplication` 重新启动程序使新目录生效。
+
+恢复默认目录：
+
+- `ResetDataDirectory` 调用 `MigrateData(store, defaultDir, true)`：如果默认目录已有数据库，先把旧数据库重命名为 `clipboard.db.bak`，再写入迁移后的数据库；随后删除 `config.json` 并重启应用。
+
+约束：
+
+- 旧目录中的数据在切换后保留，不会自动删除。
+- 迁移失败时恢复原数据库文件并返回错误。
+- 已打开的目标数据库由后续启动使用，当前实例不会在运行中切换 SQLite 连接。
 
 ---
 
-## 9. 文件与数据库一致性
+## 9. 删除、清理与一致性
 
-### 9.1 写入策略
+### 9.1 图片与记录写入顺序
 
-图片和缩略图采用临时文件 + 原子 rename：
+当前捕获流程：
 
-```text
-写入 temp/<id>.tmp
- ↓
-完成写入并关闭
- ↓
-必要时校验大小和可解码性
- ↓
-rename 到最终路径
- ↓
-SQLite transaction 写入元数据
- ↓
-commit
-```
+1. 把图片写入数据目录 `images/` 下的最终文件。
+2. 调用 `CaptureService.Handle`，由 `Store.Save` 写入 SQLite。
+3. 持久化成功后才通过 `clipboard:item-added` 事件通知前端。
 
-失败时：
+如果保存文件失败，不写入记录；如果数据库写入失败，已写入的图片文件当前可能成为孤立文件，启动清理为规划中。
 
-- 删除临时文件；
-- 将历史记录标记为 `failed` 或不创建记录；
-- 记录不包含图片原文的错误日志；
-- 不影响后续剪切板任务。
+### 9.2 删除单条记录
 
-### 9.2 启动恢复
+- 先删除 `clipboard_items` 中的记录。
+- 如果记录是图片，且没有其他图片记录引用同一个 `path`，删除受管理的图片文件（仅限数据目录 `images/` 内）。
+- 删除前会从缩略图内存缓存中移除对应 ID。
+- 文件记录只删除数据库记录，不删除用户磁盘上的真实文件。
+- 收藏记录删除前需要经过前端确认，后台没有额外的收藏保护。
 
-每次启动执行恢复检查：
+### 9.3 清空历史
 
-- 清理过期临时文件；
-- 检查数据库引用的图片是否存在；
-- 检查缩略图是否存在；
-- 为缺失缩略图重新排队；
-- 查找没有数据库引用的孤立文件；
-- 清理长期未使用的孤立文件；
-- 恢复或清理上次崩溃时的 `pending` 记录。
+- `Clear`：读取所有图片路径，删除 `clipboard_items` 全部记录，再删除不再被引用的受管图片文件，并清空缩略图缓存。
+- `ClearMonth(year, month)`：在事务中删除 `captured_at` 对应本地月份的所有记录，随后删除不再被引用的图片文件并清理缩略图缓存，返回删除条数。
+- 清空范围包括收藏记录，不区分是否收藏。
+- 清空只影响本软件的数据，不影响 Windows 系统剪切板历史。
 
-### 9.3 删除策略
+### 9.4 规划中
 
-删除历史时：
-
-1. 先标记数据库记录为 `deleted`；
-2. 删除或加入文件删除队列；
-3. 文件删除成功后再完成最终清理；
-4. 删除失败时保留可重试状态；
-5. 收藏记录必须经过明确确认才能删除。
+- 临时文件 + 原子 rename 写入。
+- 启动恢复扫描：清理过期临时文件、孤立图片，重建缺失缩略图。
+- 软删除状态机和失败重试队列。
+- 存储配额、保留天数与自动清理。
+- 版本化数据库迁移脚本。
 
 ---
 
 ## 10. 隐私与安全
 
-### 10.1 隐私边界
+### 10.1 当前行为
 
-- 默认只保存到本机；
-- 不上传剪切板内容；
-- 不在普通日志中记录完整文本、HTML、RTF 或图片内容；
-- 日志中只记录类型、大小、ID 和错误类别；
-- 默认不加密数据库和图片文件；
-- 拥有当前 Windows 用户权限的本地程序理论上可能读取这些文件；
-- 用户可以暂停监听、删除记录和清空全部数据。
+- 数据只保存在本机，不进行网络上传。
+- 抓取范围仅限剪切板文本、图片和文件路径；不读取文件内容（GIF 动图除外：会根据 `CF_HDROP` 指向的文件头识别 GIF，并读取该 GIF 文件原始字节）。
+- 不在文件名中使用剪切板文本。
+- 图片与缩略图路径会校验是否位于受管目录内，删除图片时只删除 `images/` 下的文件。
+- 解析数据时有大小限制：剪切板原始数据块上限 256MB，图片像素上限 1 亿，BMP / DIB 头会校验尺寸、位深、压缩方式和数据长度。
+- 不执行剪切板中的脚本或命令；HTML / RTF 当前不读取。
 
-### 10.2 敏感应用排除
+### 10.2 已知限制
 
-支持按进程路径或应用名称配置排除列表。
+- 监听器当前会把捕获的文本内容完整写入运行日志（`clipboard text ...`），后续需要改为只记录元数据或截断预览。
+- 没有敏感应用排除列表，也没有来源进程识别。
+- 没有暂停 / 恢复监听功能；侧边栏的“监听器运行中”为静态展示文案，不是实时健康状态。
+- 文本没有单独的最大长度限制。
+- 数据库和图片文件默认不加密，拥有当前 Windows 用户权限的本地程序理论上可以读取。
 
-实现原则：
+### 10.3 规划中
 
-- 剪切板事件发生时尽力获取剪切板拥有者窗口和进程；
-- 通过进程路径匹配排除规则；
-- 无法可靠识别来源应用时，不假装已经准确识别；
-- 排除规则只影响之后的捕获，不追溯删除已有历史；
-- 排除匹配失败要有可诊断的非敏感日志。
-
-### 10.3 输入安全
-
-- 限制文本最大长度；
-- 限制图片最大宽度、高度、像素数和解码内存；
-- 图片解析失败时捕获错误，不能导致主进程退出；
-- 所有文件路径进行规范化和边界检查；
-- 不使用剪切板文本作为文件名；
-- 不信任 HTML/RTF 中的外部资源；
-- 不执行剪切板中的脚本或命令。
+- 来源应用识别与排除列表。
+- 暂停监听、隐私设置页。
+- 日志脱敏。
+- 文本长度、图片尺寸上限可配置。
+- 本地数据加密、存储配额。
 
 ---
 
-## 11. 前端 UI 设计
+## 11. 前端界面与交互
 
-### 11.1 页面结构
+### 11.1 前端结构
 
-```text
-Clipboard Manager
-├── History
-│   ├── All
-│   ├── Text
-│   ├── Images
-│   └── Files
-├── Favorites
-└── Settings
-    ├── General
-    ├── Shortcuts
-    ├── Storage
-    ├── Privacy
-    └── About
-```
+- 技术：React 18 + TypeScript + Vite + Tailwind CSS 4。
+- 入口：`frontend/src/App.tsx`，根据 `window.location.hash === "#/quick"` 渲染 `QuickClipboard`，否则渲染 `MainWindow`。
+- 路径别名：`@/*` 指向 `frontend/src/*`。
+- 数据访问：`features/clipboard/api.ts` 封装 Wails Bindings，监听 `clipboard:item-added` 事件更新列表。
+- 状态：React Hooks（`useClipboardHistory`、`useRecordActions`、`useSearchShortcut`、`useVirtualRange`），未使用全局状态库。
+- 通用组件：`components/ui`，包含 `Dialog`（Portal、遮罩、Esc 关闭、焦点恢复）、`ConfirmDialog`、`ActionMenu`、`Button`、`Input`、`Badge`、`Card`、`ScrollArea` 等。
+- 样式：`style.css` 定义浅色主题 CSS 变量；窗口使用透明背景和 Mica 半透明材质；当前只提供浅色主题。
 
 ### 11.2 主窗口
 
-主窗口建议包含：
+窗口属性：1100×720，最小 860×560，标题 `cbgo`，Mica 半透明浅色主题。
 
-- 顶部搜索框；
-- 类型筛选；
-- 日期分组；
-- 历史列表或图片网格；
-- 内容预览区；
-- 收藏、重新复制、删除等操作；
-- 当前监听状态；
-- 存储空间使用情况。
+布局：
 
-### 11.3 交互原则
+- 左侧导航栏（窄屏隐藏）：概览、全部记录、文本、图片、文件、收藏、设置，并显示各类记录数量；底部为静态监听状态和版本 `v0.1.0`。
+- 顶部栏（设置页隐藏）：当前视图标题、搜索框（`Ctrl+K` 聚焦，设置页按下会切回之前的视图并聚焦搜索）、操作菜单（刷新历史、清空搜索、清空全部历史）。
+- 概览页：全部 / 文本 / 图片 / 收藏统计卡片，近 7 天复制活动柱状图，“查看全部记录”入口，最近 10 条记录列表。
+- 列表页：按视图过滤（全部 / 文本 / 图片 / 文件 / 收藏）和搜索过滤；列表按窗口滚动虚拟化渲染（行高 72px）。
+- 记录操作：收藏 / 取消收藏、删除（二次确认）、图片点击缩略图打开原图预览、图片和文件打开详情对话框。当前主窗口没有直接粘贴按钮或文本复制按钮。
+- 对话框：`ImagePreviewDialog` 通过 `/clipboard-image/<id>` 加载原图；`RecordDetailDialog` 展示文件路径列表或图片尺寸、文件名、捕获时间。
+- 错误与提示：加载失败、操作结果以顶部提示条或操作反馈展示；清空、删除、切换数据目录均有确认对话框。
 
-- 默认打开后聚焦搜索框；
-- 图片使用缩略图，点击后才加载原图；
-- 文本使用截断预览，支持展开；
-- 大列表必须虚拟化或分页；
-- 删除提供撤销或二次确认；
-- 清空全部历史明确提示会删除本地文件；
-- 支持深色和浅色主题；
-- 支持键盘操作和基本无障碍；
-- 避免过度动画。
+### 11.3 快速剪切板窗口
 
-### 11.4 快捷键
+窗口属性：450×625，最小 380×480，无边框、置顶、隐藏创建、Mica 半透明、浅色主题、禁用默认上下文菜单；URL 为 `/#/quick`。
 
-建议区分全局快捷键和窗口内快捷键：
+界面与交互：
 
-| 快捷键 | 类型 | 功能 |
+- 顶部可拖拽区域和关闭按钮。
+- 搜索框自动聚焦并全选，`Ctrl+K` 聚焦。
+- 分类切换：最近记录 / 收藏。
+- 虚拟化列表（行高 80px），显示缩略图或文件类型图标、文本预览、收藏标记和时间。
+- 鼠标点击记录或按 `Enter` 执行粘贴；`↑` / `↓` 移动选中项并自动滚动到可见区域。
+- 底部显示操作提示和当前全局快捷键。
+- 窗口失焦时自动隐藏（显示后有 400ms 保护窗口，延迟 150ms 检查焦点）。
+- 隐藏 30 秒后销毁窗口和 WebView2，下次唤起时再创建，避免空闲时占用渲染进程内存。
+
+### 11.4 设置页
+
+当前包含三个分组：
+
+1. 快捷键
+   - 录制组合键修改唤起快速剪切板的全局快捷键，必须包含 Ctrl / Alt / Shift / Meta 之一。
+   - 录制时按 `Esc` 取消。
+   - 保存失败（如被其他应用占用）会显示错误并保留原快捷键；支持恢复默认 `Ctrl+Shift+M`。
+2. 本地存储
+   - 展示当前数据目录，提供更改目录与恢复默认。
+   - 图片格式选择：PNG / JPEG / BMP，说明仅对之后捕获的图片生效。
+3. 危险操作
+   - 按月份清空：下拉选择月份（显示该月记录数量），确认后删除该月记录。
+   - 清空全部历史：确认后删除全部记录和受管图片。
+
+规划中：通用、隐私、关于等设置分组；开机启动、暂停监听、打开数据目录等入口。
+
+### 11.5 快捷键
+
+| 快捷键 | 范围 | 功能 |
 |---|---|---|
-| Ctrl + Shift + M（默认） | 全局 | 打开剪切板历史 |
-| Esc | 窗口内 | 关闭或隐藏窗口 |
-| Ctrl + F | 窗口内 | 聚焦搜索 |
-| Delete | 窗口内 | 删除当前记录 |
-| Enter | 窗口内 | 重新复制当前内容 |
+| `Ctrl+Shift+M`（默认，可自定义） | 全局 | 打开 / 隐藏快速剪切板 |
+| `Ctrl+K` | 窗口内 | 主窗口和快速剪切板聚焦搜索框 |
+| `↑` / `↓` | 快速剪切板 | 移动选中记录 |
+| `Enter` | 快速剪切板 | 粘贴选中记录 |
+| `Esc` | 快速剪切板 / 对话框 / 快捷键录制 | 隐藏窗口、关闭对话框或取消录制 |
 
-默认全局快捷键不应强制占用常见的“粘贴为纯文本”组合键。注册失败时必须提示用户，并允许重新设置。
+规划中：主窗口的 `Delete`、`Enter`、`Ctrl+F` 等快捷键和完整的键盘无障碍方案。
 
----
+### 11.6 交互原则
 
-## 12. 系统托盘、开机启动和窗口
-
-### 12.1 托盘菜单
-
-建议包含：
-
-- 打开剪切板历史；
-- 暂停/恢复监听；
-- 清空历史；
-- 设置；
-- 显示数据目录；
-- 退出程序。
-
-### 12.2 开机启动
-
-- 默认关闭或在首次启动时由用户选择；
-- 使用当前用户范围的启动配置，避免不必要的管理员权限；
-- 设置页面显示当前状态；
-- 启动失败要有明确提示；
-- 卸载时清理对应的启动项。
-
-### 12.3 窗口行为
-
-- 关闭按钮默认隐藏到托盘；
-- 托盘退出才结束进程；
-- 快捷键打开时窗口显示在当前鼠标或当前活动显示器附近；
-- 记住窗口位置和大小；
-- 处理 DPI 缩放、多显示器和窗口焦点；
-- 不允许窗口关闭导致剪切板监听停止，除非用户明确退出。
+- 默认打开快速剪切板时聚焦搜索框。
+- 图片列表只加载缩略图，点击后才加载原图。
+- 长文本使用截断预览。
+- 主窗口和快速剪切板列表均虚拟化。
+- 删除和清空提供二次确认。
+- 界面保持轻量，不做过度的动画和装饰。
 
 ---
 
-## 13. 发布、安装和升级
+## 12. 系统托盘、窗口与全局快捷键
 
-### 13.1 第一版发布目标
+### 12.1 系统托盘
 
-- Windows x64；
-- NSIS 安装包；
-- 程序和安装包签名；
-- 检测 WebView2 Runtime；
-- 支持在线安装；
-- 用户数据默认保留在卸载之外；
-- 提供“打开数据目录”和“清空数据”功能。
+- 托盘图标使用内嵌的应用图标，提示文字为 `cbgo`。
+- 单击托盘图标显示并激活主窗口。
+- 托盘菜单当前只有「显示主窗口」和「退出 cbgo」。
 
-### 13.2 安装行为
+规划中：暂停 / 恢复监听、清空历史、设置、打开数据目录等菜单项。
 
-安装程序应支持：
+### 12.2 窗口行为
 
-- 选择当前用户安装或所有用户安装；
-- 选择是否开机启动；
-- 检测 WebView2；
-- 创建快捷方式；
-- 注册卸载项；
-- 不覆盖用户数据目录；
-- 升级时先备份或校验数据库迁移。
+- 主窗口关闭时隐藏窗口并取消关闭事件；只有选择托盘退出后才真正关闭进程。
+- 主窗口最小化后再次显示会先还原。
+- 快速剪切板窗口首次通过快捷键唤起时才创建，隐藏 30 秒后销毁。
+- 快速剪切板显示位置根据鼠标所在显示器计算，居中并在工作区内 clamp；没有鼠标位置时使用前台窗口所在显示器，最后回退到主显示器。
+- 快速剪切板显示时通过 `AttachThreadInput`、`SetWindowPos`、`SetForegroundWindow` 等方式尝试激活到前台，最多重试 4 次。
+- 快速剪切板失焦自动隐藏；点击关闭按钮只隐藏，不退出程序。
 
-### 13.3 升级行为
+规划中：记住窗口位置和大小、多显示器更细致的 DPI 行为、开机启动。
 
-升级程序必须：
+### 12.3 全局快捷键
 
-1. 关闭旧版本后台进程；
-2. 备份数据库结构或至少验证数据库可打开；
-3. 执行版本化迁移；
-4. 迁移失败时保留原数据并提供恢复路径；
-5. 不删除用户历史图片；
-6. 记录当前版本和迁移结果。
+- 由 Wails `GlobalShortcut` 注册原生全局快捷键，不依赖浏览器按键事件。
+- 默认快捷键 `Ctrl+Shift+M`，保存在 `app_settings` 的 `quick_clipboard_shortcut` 中。
+- 修改快捷键时先注册新组合键，再注销旧组合键；任一步失败都会回滚到旧快捷键并恢复注册状态。
+- 启动时如果保存的快捷键注册失败，会回退到默认快捷键、保存默认值并记录错误；异步注册失败由 Wails 错误处理器捕获并执行相同回滚。
+- 错误信息通过 `GetShortcutError` 显示在设置页。
+- 当前全局快捷键唯一用途是切换快速剪切板窗口，没有单独的主窗口唤起快捷键。
+
+---
+
+## 13. 构建、发布与升级
+
+### 13.1 当前构建方式
+
+- Wails v3 开发：`wails3 dev`（需要 Wails CLI 和 `build/config.yml`）。
+- Wails v3 构建：`wails3 task build`，使用 `Taskfile.yml` 和 `build/windows/Taskfile.yml`。
+- 手动构建：
+
+```powershell
+cd frontend
+npm install
+npm run build
+cd ..
+go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o bin/cbgo.exe
+```
+
+产物为 `bin/cbgo.exe`，构建配置会把图标、版本信息（当前 `0.1.0`）和 Windows 清单嵌入 exe。应用图标位于 `build/windows/icon.ico`，`build/windows/nsis` 和 `build/windows/msix` 中包含 Wails 模板配置。
+
+### 13.2 规划中
+
+- 提供正式的 NSIS 安装包和 MSIX 安装包。
+- 安装时检测 WebView2，支持在线或离线安装。
+- 程序和安装包代码签名。
+- 升级前备份或校验数据库迁移。
+- Windows ARM64 发布。
+- 自动更新和便携版 ZIP。
 
 ---
 
@@ -788,281 +692,131 @@ Clipboard Manager
 
 ```text
 clipboard-manager/
-├── main.go
-├── go.mod
-├── go.sum
-├── migrations/
-│   ├── 001_initial.sql
-│   └── 002_add_search.sql
-├── internal/
-│   ├── app/
-│   │   ├── bootstrap.go
-│   │   └── lifecycle.go
-│   ├── domain/
-│   │   ├── clipboard_item.go
-│   │   ├── capture_job.go
-│   │   └── storage_policy.go
-│   ├── application/
-│   │   ├── clipboard_service.go
-│   │   ├── history_service.go
-│   │   ├── search_service.go
-│   │   └── settings_service.go
-│   ├── clipboard/
-│   │   ├── reader.go
-│   │   ├── writer.go
-│   │   ├── formats.go
-│   │   └── queue.go
-│   ├── image/
-│   │   ├── decoder.go
-│   │   ├── thumbnail.go
-│   │   └── limits.go
-│   ├── storage/
-│   │   ├── files.go
-│   │   ├── cleanup.go
-│   │   └── recovery.go
-│   ├── database/
-│   │   ├── db.go
-│   │   ├── migrations.go
-│   │   └── repositories/
-│   ├── events/
-│   │   └── bus.go
-│   └── logging/
+├── main.go                             入口，初始化存储、服务、监听器、窗口和快捷键
+├── desktop.go                          主窗口、快速剪切板窗口、托盘、窗口定位
+├── assets.go                           嵌入前端资源与图标，图片 / 缩略图路由
+├── win32_foreground.go                 快速窗口置前与前台激活
+├── go.mod / go.sum
+├── Taskfile.yml
+├── README.md
+├── LICENSE
+├── docs.md
+├── docs/
+│   └── screenshots/
+├── app/
+│   ├── capture.go / capture_test.go
+│   ├── shortcut_service.go / shortcut_service_test.go
+│   ├── storage_service.go
+│   └── relaunch_windows.go / relaunch_other.go
+├── clipboard/
+│   ├── model.go                        记录模型 Item
+│   └── image.go                        PNG / JPEG / BMP 编解码与 GIF 解码
 ├── platform/
 │   └── windows/
-│       ├── clipboard_listener.go
-│       ├── clipboard_writer.go
-│       ├── hotkey.go
-│       ├── tray.go
-│       ├── window.go
-│       ├── single_instance.go
-│       ├── startup.go
-│       └── process.go
+│       ├── clipboard_listener_windows.go
+│       ├── clipboard_listener_stub.go
+│       ├── clipboard_reader_windows.go
+│       ├── clipboard_formats_windows.go
+│       ├── clipboard_writer_windows.go
+│       └── clipboard_service_windows.go
+├── storage/
+│   ├── store.go                        数据库打开与 Store
+│   ├── paths.go                        数据目录、配置文件、迁移与路径工具
+│   ├── migrations.go                   SQLite 初始化、旧数据迁移、备份
+│   ├── history_items.go                历史记录与设置读写
+│   ├── activity.go                     每日 / 每月统计与按月清空
+│   ├── thumbnail.go                    内存缩略图生成与缓存
+│   ├── history_service.go              暴露给前端的 HistoryService
+│   └── history_test.go
 ├── frontend/
 │   ├── package.json
-│   ├── lockfile
+│   ├── vite.config.ts
+│   ├── bindings/                       Wails 生成的绑定
 │   └── src/
-│       ├── components/
-│       ├── features/
-│       ├── hooks/
-│       ├── pages/
-│       ├── stores/
-│       ├── types/
-│       └── lib/
+│       ├── main.tsx
+│       ├── App.tsx
+│       ├── style.css
+│       ├── windows/
+│       │   └── MainWindow.tsx
+│       ├── assets/
+│       ├── lib/
+│       ├── components/ui/
+│       └── features/clipboard/
+│           ├── api.ts
+│           ├── constants.ts
+│           ├── types.ts
+│           ├── utils.ts
+│           ├── hooks/
+│           │   ├── useClipboardHistory.ts
+│           │   ├── useRecordActions.ts
+│           │   ├── useSearchShortcut.ts
+│           │   └── useVirtualRange.ts
+│           └── components/
+│               ├── OverviewView.tsx
+│               ├── ActivityChart.tsx
+│               ├── MetricCard.tsx
+│               ├── ClipboardSidebar.tsx
+│               ├── NavigationButton.tsx
+│               ├── RecordListCard.tsx
+│               ├── RecordThumbnail.tsx
+│               ├── RecordDetailDialog.tsx
+│               ├── ImagePreviewDialog.tsx
+│               ├── QuickClipboard.tsx
+│               ├── SettingsView.tsx
+│               └── settings/
+│                   ├── SettingLayout.tsx
+│                   ├── ShortcutSection.tsx
+│                   ├── StorageSection.tsx
+│                   └── DangerZoneSection.tsx
 ├── build/
-│   ├── windows/
-│   └── installer/
-├── docs.md
-└── tests/
-    ├── integration/
-    └── windows/
+│   ├── config.yml
+│   ├── Taskfile.yml
+│   └── windows/
+│       ├── Taskfile.yml
+│       ├── icon.ico
+│       ├── info.json
+│       ├── wails.exe.manifest
+│       ├── nsis/
+│       └── msix/
+└── bin/                                构建产物目录
 ```
 
 ---
 
-## 15. 开发阶段
+## 15. 实现状态与后续计划
 
-### Phase 0：Windows 剪切板技术验证
-
-不先开发完整 UI，使用最小 Go 程序验证：
-
-- 隐藏窗口和消息循环；
-- `AddClipboardFormatListener`；
-- `WM_CLIPBOARDUPDATE`；
-- 文本读取；
-- 图片读取；
-- 多文件读取；
-- `CF_DIBV5` / `CF_DIB` 输出；
-- `CF_HDROP` 输出；
-- 资源管理器 Ctrl+V；
-- 微信、Word、浏览器图片粘贴；
-- 剪切板被占用时重试；
-- 程序自身复制抑制；
-- 快速连续复制；
-- Windows 10/11 测试。
-
-阶段目标：证明核心剪切板机制在真实 Windows 环境可行。
-
-### Phase 1：后端基础设施
-
-- 项目初始化；
-- SQLite 驱动和迁移；
-- 单实例；
-- 文件存储；
-- 原子写入；
-- Capture Queue；
-- 图片解析和缩略图 Worker；
-- 历史 Repository；
-- 启动恢复扫描；
-- 基础日志和错误处理。
-
-阶段目标：无 UI 时能够可靠记录和恢复历史数据。
-
-### Phase 2：最小可用 UI
-
-- React 主窗口；
-- 历史列表；
-- 文本预览；
-- 图片缩略图；
-- 搜索；
-- 重新复制；
-- 删除；
-- 收藏；
-- 暂停监听。
-
-阶段目标：形成可使用的本地剪切板管理器。
-
-### Phase 3：桌面体验
-
-- 系统托盘；
-- 全局快捷键；
-- 关闭窗口隐藏；
-- 开机启动；
-- 多显示器和 DPI；
-- 快捷键冲突处理；
-- 深色/浅色主题；
-- 设置页面。
-
-### Phase 4：稳定性和发布
-
-- 存储空间限制；
-- 自动清理；
-- 敏感应用排除；
-- 崩溃恢复；
-- 数据目录迁移；
-- NSIS 安装包；
-- WebView2 检测和安装；
-- 签名；
-- 升级测试；
-- Windows x64 发布。
+| 领域 | 已实现 | 规划中 |
+|---|---|---|
+| 剪切板监听 | message-only 窗口、`AddClipboardFormatListener`、文本 / 图片 / 文件 / GIF 捕获、序列号去重、时间窗口抑制、有限重试 | HTML / RTF、来源应用识别、敏感应用排除、暂停监听、内容哈希去重、token 抑制 |
+| 图片处理 | PNG / JPEG / BMP 可选保存、GIF 原样保真、DIB / DIBV5 / BMP 编解码、多格式写回、内存缩略图 | 原子写入、启动恢复、缩略图持久化、更多格式 |
+| 存储 | SQLite 单表历史与设置、默认目录、自定义目录切换与迁移、按月清空、旧路径和旧目录迁移 | FTS5 / 后端搜索 / 分页、保留策略与自动清理、版本化迁移、日志脱敏 |
+| 主窗口 | 概览统计、近 7 天活动、分类 / 收藏 / 搜索、收藏、删除、图片预览、详情、虚拟列表 | 暗色主题、主窗口快捷操作、日期分组、存储空间展示 |
+| 快速剪切板 | 全局快捷键、键盘选择、自动粘贴、失焦隐藏、空闲销毁、多显示器定位 | 可自定义窗口尺寸、更多快捷操作、粘贴失败细分提示 |
+| 桌面集成 | 托盘常驻、单实例、关闭隐藏、Mica 半透明 | 开机启动、扩展托盘菜单、记住窗口位置、设置 / 隐私 / 关于分组 |
+| 发布 | exe 构建、内嵌图标 / 版本 / 清单 | NSIS / MSIX 安装包、WebView2 检测、签名、ARM64、自动更新 |
 
 ---
 
-## 16. 非功能性要求
+## 16. 测试
 
-### 16.1 性能
+### 16.1 现有自动化测试
 
-- 剪切板监听线程不执行耗时任务；
-- 图片处理异步执行；
-- 数据库写入由受控 Worker 执行；
-- 历史记录分页或虚拟化加载；
-- 缩略图按需加载；
-- 不把完整大图片放入前端状态；
-- 后台空闲时保持较低 CPU 占用；
-- 有界队列避免无限内存增长。
+- `app/capture_test.go`：捕获记录先持久化成功再发布；持久化失败时不发布。
+- `app/shortcut_service_test.go`：快捷键替换并保存；保存失败保留旧快捷键；应用内冲突处理。
+- `storage/history_test.go`：保存与列出历史记录。
 
-### 16.2 稳定性
+### 16.2 待补充测试方向
 
-- 应用崩溃后历史数据尽量不丢失；
-- 剪切板被占用时有限重试；
-- 图片保存失败不产生 `ready` 无效记录；
-- 数据库和文件系统操作具备恢复策略；
-- 单个异常任务不影响监听器；
-- 主窗口生命周期和后台监听生命周期独立；
-- 数据库迁移失败时不破坏原数据。
-
-### 16.3 兼容性
-
-第一版必须在以下环境进行真实测试：
-
-- Windows 10 x64；
-- Windows 11 x64；
-- 中文用户名和中文文件路径；
-- 不同 DPI 缩放；
-- 常见输入法；
-- 资源管理器、微信、QQ、Office 和浏览器。
-
-ARM64、无网络安装和企业环境作为后续发布验证项。
+- 内容哈希与去重规则、路径规范化、存储配额计算、设置读取校验。
+- 数据库迁移、删除和恢复状态机。
+- 捕获文本 / 图片 / 多文件后重启读取；图片丢失恢复；清空历史删除受管图片；单实例启动。
+- Windows 手工验证：资源管理器 `Ctrl+V` 生成图片文件；微信、QQ、Word、Excel、PowerPoint、浏览器粘贴图片；剪切板被占用和快速连续复制；睡眠唤醒；关闭窗口后监听继续；托盘退出彻底结束进程；快捷键冲突提示；GIF 动图复制粘贴动画保真。
+- 前端交互与端到端测试。
 
 ---
 
-## 17. 测试计划
+## 17. 总结
 
-### 17.1 单元测试
+cbgo 当前版本已经完成从 Windows 剪切板监听到本地 SQLite 持久化、主窗口管理、快速剪切板粘贴、全局快捷键、托盘常驻和数据目录迁移的完整闭环，并对 GIF 动图做了原样保真处理。
 
-- 内容 hash；
-- 去重规则；
-- 文件路径规范化；
-- 存储配额计算；
-- 设置读取和校验；
-- 数据库 Repository；
-- 迁移脚本；
-- 删除和恢复状态机。
-
-### 17.2 集成测试
-
-- 捕获文本并重启后读取；
-- 捕获图片并生成缩略图；
-- 捕获多个文件；
-- 重新复制历史项；
-- 数据库写入失败恢复；
-- 图片文件丢失恢复；
-- 临时文件清理；
-- 清空历史并删除图片；
-- 单实例启动行为。
-
-### 17.3 Windows 手工测试
-
-- 资源管理器 Ctrl+V 生成图片文件；
-- 微信、QQ、Word、Excel、PowerPoint 粘贴图片；
-- 剪切板被其他程序占用；
-- 其他程序快速连续写入剪切板；
-- 系统睡眠和唤醒后监听继续工作；
-- 关闭窗口后监听仍然工作；
-- 托盘退出后进程完全结束；
-- 全局快捷键被占用时给出提示；
-- 无 WebView2 时安装包行为正确。
-
----
-
-## 18. MVP 验收标准
-
-第一版必须满足：
-
-1. 能够监听并保存 Unicode 文本。
-2. 能够监听并保存常见图片。
-3. 能够读取并记录文件列表。
-4. 重启后历史记录和图片仍然存在。
-5. 能够在 UI 中查看文本和图片历史。
-6. 能够搜索、收藏、删除和重新复制历史内容。
-7. 图片能够在资源管理器中通过 `Ctrl + V` 粘贴为文件。
-8. 图片能够在微信、QQ、Word 和浏览器中正常粘贴。
-9. 剪切板被占用时程序不会崩溃，并能够有限重试。
-10. 程序自身重新复制内容不会无限产生重复历史。
-11. 主窗口关闭后程序仍能在托盘运行。
-12. 可以通过全局快捷键打开主窗口。
-13. 应用退出或重启不会意外删除历史图片。
-14. 数据库或图片写入失败时不会产生可见的无效记录。
-15. 无 WebView2 时安装程序能够检测并给出明确处理结果。
-16. 应用不会允许两个实例同时监听和写入同一份数据。
-
----
-
-## 19. 待确认事项
-
-正式开发前需要最终确认：
-
-- 精确的 Wails、Go、Node.js 和 SQLite 驱动版本；
-- 是否保存 HTML/RTF；
-- 文本最大保存长度；
-- 单张图片最大尺寸和最大文件大小；
-- 默认历史保留天数；
-- 默认最大磁盘占用；
-- 默认全局快捷键；
-- 删除历史时是否立即删除原图；
-- 卸载程序时是否保留数据；
-- 是否支持 ARM64 首发；
-- 是否需要本地数据加密；
-- 是否需要自动更新；
-- 是否需要便携版 ZIP 发布。
-
-在上述事项没有确定前，不能把对应能力写成已承诺的产品行为。
-
----
-
-## 20. 总结
-
-本项目采用 Go + Wails + React 的技术路线，核心业务和 Windows 系统能力由 Go 负责，React 负责界面展示。第一版以真实 Windows 剪切板行为为核心风险，先完成 `WM_CLIPBOARDUPDATE`、图片持久化、`CF_DIB/CF_DIBV5`、`CF_HDROP` 和资源管理器粘贴验证，再逐步加入搜索、收藏、托盘、快捷键和安装包。
-
-最终产品定位：
-
-> 一款本地优先、轻量、可恢复、隐私边界清晰的 Windows 剪切板管理器。
+后续重点是补齐隐私控制、搜索与数据清理策略、安装包发布流程，以及启动恢复和更完善的测试。
