@@ -2,6 +2,20 @@
 
 cbgo（clipboard using go language）是一个本地优先的 Windows 剪切板管理器，使用 Go、Wails v3、React 和 TypeScript 实现。
 
+## 截图
+
+快速剪切板
+
+![快速剪切板](docs/screenshots/quick-clipboard.png)
+
+设置
+
+![设置](docs/screenshots/settings.png)
+
+文本记录
+
+![文本记录](docs/screenshots/text-records.png)
+
 ## 功能
 
 - 监听系统剪贴板，自动记录复制的文本和图片
