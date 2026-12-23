@@ -1,32 +1,13 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import { X } from "lucide-react";
+import { Dialog } from "@/components/ui/dialog";
 import type { ClipboardRecord } from "../types";
 
 export function ImagePreviewDialog({ record, onClose }: { record: ClipboardRecord; onClose: () => void }) {
   const [error, setError] = useState(false);
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      previous?.focus();
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-8"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
+  return (
+    <Dialog onClose={onClose} backdropClassName="bg-black/70 p-8">
       <button
         type="button"
         aria-label="关闭预览"
@@ -45,7 +26,6 @@ export function ImagePreviewDialog({ record, onClose }: { record: ClipboardRecor
           className="max-h-[85vh] max-w-[90vw] rounded-lg bg-card object-contain shadow-2xl"
         />
       )}
-    </div>,
-    document.body,
+    </Dialog>
   );
 }

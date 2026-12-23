@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image"
+	"image/gif"
 	"image/png"
 	"log"
 	"path/filepath"
@@ -30,6 +31,7 @@ type clipboardSnapshot struct {
 	imageData   []byte
 	imageFormat uintptr
 	imageIsPNG  bool
+	gifData     []byte
 	files       []string
 }
 
@@ -58,6 +60,22 @@ func (l *ClipboardListener) capture(sequence uint32) bool {
 	snapshot, err := readClipboardSnapshot(l.hwnd)
 	if err != nil {
 		return false
+	}
+
+	if len(snapshot.gifData) > 0 {
+		config, err := gif.DecodeAll(bytes.NewReader(snapshot.gifData))
+		if err != nil {
+			log.Printf("decode GIF clipboard data failed (sequence=%d): %v", sequence, err)
+		} else {
+			path, err := saveRawImage(l.imageDir, snapshot.gifData, ".gif")
+			if err != nil {
+				log.Printf("save clipboard GIF failed (sequence=%d): %v", sequence, err)
+			} else {
+				log.Printf("clipboard GIF saved (sequence=%d, frames=%d, size=%dx%d)", sequence, len(config.Image), config.Config.Width, config.Config.Height)
+				l.publishSavedImage(sequence, path, config.Config.Width, config.Config.Height)
+			}
+			return true
+		}
 	}
 
 	if len(snapshot.imageData) == 0 && snapshot.text != "" {
@@ -96,21 +114,25 @@ func (l *ClipboardListener) capture(sequence uint32) bool {
 		log.Printf("save clipboard image failed (sequence=%d): %v", sequence, err)
 	} else {
 		log.Printf("clipboard image saved (sequence=%d, format=%d, size=%dx%d, saved=%s)", sequence, snapshot.imageFormat, img.Bounds().Dx(), img.Bounds().Dy(), filepath.Ext(path))
-		l.suppressClipboardWriterUpdates()
-		if err := writeStoredImageClipboard(l.hwnd, path); err != nil {
-			log.Printf("write image back to clipboard failed (sequence=%d): %v", sequence, err)
-		} else {
-			// Extend the window after the write as well, because Windows may
-			// deliver format notifications asynchronously.
-			l.suppressClipboardWriterUpdates()
-		}
-		l.emitRecord(clipboard.Item{
-			ID: fmt.Sprintf("image-%d-%d", sequence, time.Now().UnixNano()), Type: clipboard.ImageType,
-			Preview: filepath.Base(path), Path: path, Width: img.Bounds().Dx(), Height: img.Bounds().Dy(),
-			Sequence: sequence, CapturedAt: time.Now().Format(time.RFC3339Nano),
-		})
+		l.publishSavedImage(sequence, path, img.Bounds().Dx(), img.Bounds().Dy())
 	}
 	return true
+}
+
+func (l *ClipboardListener) publishSavedImage(sequence uint32, path string, width, height int) {
+	l.suppressClipboardWriterUpdates()
+	if err := writeStoredImageClipboard(l.hwnd, path); err != nil {
+		log.Printf("write image back to clipboard failed (sequence=%d): %v", sequence, err)
+	} else {
+		// Extend the window after the write as well, because Windows may
+		// deliver format notifications asynchronously.
+		l.suppressClipboardWriterUpdates()
+	}
+	l.emitRecord(clipboard.Item{
+		ID: fmt.Sprintf("image-%d-%d", sequence, time.Now().UnixNano()), Type: clipboard.ImageType,
+		Preview: filepath.Base(path), Path: path, Width: width, Height: height,
+		Sequence: sequence, CapturedAt: time.Now().Format(time.RFC3339Nano),
+	})
 }
 
 func decodeClipboardImage(snapshot clipboardSnapshot) (image.Image, error) {
@@ -137,6 +159,16 @@ func readClipboardSnapshot(hwnd uintptr) (clipboardSnapshot, error) {
 	defer procCloseClipboard.Call()
 
 	var snapshot clipboardSnapshot
+	if format := registeredGIFFormat(); format != 0 {
+		if available, _, _ := procIsClipboardFmt.Call(format); available != 0 {
+			data, err := readClipboardBytes(format, 6)
+			if err != nil {
+				log.Printf("read GIF clipboard data failed: %v", err)
+			} else {
+				snapshot.gifData = data
+			}
+		}
+	}
 	if available, _, _ := procIsClipboardFmt.Call(cfUnicodeText); available != 0 {
 		text, err := readUnicodeText()
 		if err != nil {
@@ -187,13 +219,14 @@ loop:
 		}
 	}
 
-	if len(snapshot.imageData) == 0 && snapshot.text == "" {
-		if available, _, _ := procIsClipboardFmt.Call(cfHDROP); available != 0 {
-			files, err := readDropFiles()
-			if err != nil {
-				log.Printf("read file clipboard data failed: %v", err)
-			} else {
-				snapshot.files = files
+	if available, _, _ := procIsClipboardFmt.Call(cfHDROP); available != 0 {
+		files, err := readDropFiles()
+		if err != nil {
+			log.Printf("read file clipboard data failed: %v", err)
+		} else {
+			snapshot.files = files
+			if len(snapshot.gifData) == 0 {
+				snapshot.gifData = readGIFFromFiles(files)
 			}
 		}
 	}

@@ -45,10 +45,10 @@
 
 * { box-sizing: border-box; }
 html, body, #root { min-height: 100%; background: transparent; }
-body { margin: 0; min-width: 320px; color: var(--foreground); }
-button, input { font: inherit; }
-
-body.mica-window {
+body {
+  margin: 0;
+  min-width: 320px;
+  color: var(--foreground);
   --card: rgb(255 255 255 / 0.72);
   --muted: rgb(0 0 0 / 0.05);
   --secondary: rgb(0 0 0 / 0.04);
@@ -56,6 +56,7 @@ body.mica-window {
   --border: rgb(0 0 0 / 0.08);
   --input: rgb(0 0 0 / 0.1);
 }
+button, input { font: inherit; }
 
 ::selection { background: var(--primary); color: var(--primary-foreground); }
 button { cursor: pointer; }

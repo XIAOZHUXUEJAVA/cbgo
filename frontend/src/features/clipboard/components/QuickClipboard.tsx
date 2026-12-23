@@ -6,7 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { clipboardApi } from "../api";
+import { DEFAULT_SHORTCUT, formatShortcut } from "../constants";
 import { useClipboardHistory } from "../hooks/useClipboardHistory";
+import { useSearchShortcut } from "../hooks/useSearchShortcut";
 import { useElementVirtualRange } from "../hooks/useVirtualRange";
 import { filterRecords, formatTime, typeLabel } from "../utils";
 import type { CSSProperties } from "react";
@@ -25,7 +27,7 @@ function QuickClipboard() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [shortcut, setShortcut] = useState("Ctrl+Shift+M");
+  const [shortcut, setShortcut] = useState(DEFAULT_SHORTCUT);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -42,14 +44,12 @@ function QuickClipboard() {
   }, []);
 
   useEffect(() => {
-    document.body.classList.add("mica-window");
     focusSearch();
     window.addEventListener("focus", focusSearch);
     void ShortcutService.GetShortcut().then((value) => {
       if (value) setShortcut(value);
     });
     return () => {
-      document.body.classList.remove("mica-window");
       window.removeEventListener("focus", focusSearch);
     };
   }, [focusSearch]);
@@ -86,14 +86,10 @@ function QuickClipboard() {
     }
   }, [busyId]);
 
+  useSearchShortcut(focusSearch, true);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && (event.code === "KeyK" || event.key.toLowerCase() === "k")) {
-        event.preventDefault();
-        event.stopPropagation();
-        focusSearch();
-        return;
-      }
       if (event.key === "ArrowDown") {
         event.preventDefault();
         setSelectedIndex((index) => Math.min(index + 1, Math.max(filteredRecords.length - 1, 0)));
@@ -108,7 +104,7 @@ function QuickClipboard() {
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [filteredRecords, selectedIndex, pasteRecord, focusSearch]);
+  }, [filteredRecords, selectedIndex, pasteRecord]);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-transparent text-foreground">
@@ -213,7 +209,7 @@ function QuickClipboard() {
         </div>
       </div>
       {(error || loadError) && <div className="border-t border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive">{error || loadError}</div>}
-      <div className="flex items-center justify-between border-t border-border/60 px-4 py-2 text-[11px] text-muted-foreground"><span>↑↓ 选择 · Enter 粘贴 · Esc 关闭</span><span>{shortcut.split("+").map((part) => part === "Super" ? "Meta" : part).join(" + ")}</span></div>
+      <div className="flex items-center justify-between border-t border-border/60 px-4 py-2 text-[11px] text-muted-foreground"><span>↑↓ 选择 · Enter 粘贴 · Esc 关闭</span><span>{formatShortcut(shortcut)}</span></div>
     </div>
   );
 }

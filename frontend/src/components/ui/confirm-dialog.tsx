@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 
 type ConfirmDialogProps = {
   title: string;
@@ -21,22 +21,6 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    return () => { previous?.focus(); };
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || busy) return;
-      event.preventDefault();
-      onClose();
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [busy, onClose]);
-
   const confirm = async () => {
     if (busy) return;
     setBusy(true);
@@ -48,13 +32,8 @@ export function ConfirmDialog({
     }
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-6"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
-      }}
-    >
+  return (
+    <Dialog onClose={onClose} closeOnEscape={!busy} closeOnBackdrop={!busy}>
       <div
         role="alertdialog"
         aria-modal="true"
@@ -77,7 +56,6 @@ export function ConfirmDialog({
           </Button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </Dialog>
   );
 }

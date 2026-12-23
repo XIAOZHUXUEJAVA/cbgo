@@ -7,7 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	"image/gif"
+	_ "image/gif"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -18,7 +18,6 @@ const (
 	FormatPNG  = "png"
 	FormatJPEG = "jpeg"
 	FormatBMP  = "bmp"
-	FormatGIF  = "gif"
 
 	DefaultImageFormat = FormatPNG
 
@@ -47,8 +46,6 @@ func ParseImageFormat(format string) (string, bool) {
 		return FormatJPEG, true
 	case FormatBMP:
 		return FormatBMP, true
-	case FormatGIF:
-		return FormatGIF, true
 	default:
 		return "", false
 	}
@@ -61,8 +58,6 @@ func ImageFileExtension(format string) string {
 		return ".jpg"
 	case FormatBMP:
 		return ".bmp"
-	case FormatGIF:
-		return ".gif"
 	default:
 		return ".png"
 	}
@@ -76,8 +71,6 @@ func EncodeImage(w io.Writer, img image.Image, format string) error {
 		return jpeg.Encode(w, flattenOnWhite(img), &jpeg.Options{Quality: jpegQuality})
 	case FormatBMP:
 		return encodeBMP(w, flattenOnWhite(img))
-	case FormatGIF:
-		return gif.Encode(w, img, nil)
 	default:
 		return png.Encode(w, img)
 	}

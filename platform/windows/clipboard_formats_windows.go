@@ -35,18 +35,31 @@ var (
 	procRegisterClipboardFormat = user32.NewProc("RegisterClipboardFormatW")
 	pngFormatOnce               sync.Once
 	pngFormatID                 uintptr
+	gifFormatOnce               sync.Once
+	gifFormatID                 uintptr
 )
 
 func registeredPNGFormat() uintptr {
 	pngFormatOnce.Do(func() {
-		name, err := syscall.UTF16PtrFromString("PNG")
-		if err != nil {
-			return
-		}
-		id, _, _ := procRegisterClipboardFormat.Call(uintptr(unsafe.Pointer(name)))
-		pngFormatID = id
+		pngFormatID = registerClipboardFormatID("PNG")
 	})
 	return pngFormatID
+}
+
+func registeredGIFFormat() uintptr {
+	gifFormatOnce.Do(func() {
+		gifFormatID = registerClipboardFormatID("GIF")
+	})
+	return gifFormatID
+}
+
+func registerClipboardFormatID(name string) uintptr {
+	utf16Name, err := syscall.UTF16PtrFromString(name)
+	if err != nil {
+		return 0
+	}
+	id, _, _ := procRegisterClipboardFormat.Call(uintptr(unsafe.Pointer(utf16Name)))
+	return id
 }
 
 var pngSignature = []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
@@ -55,6 +68,38 @@ var pngSignature = []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
 // the Windows clipboard. The "PNG" clipboard format always receives real PNG
 // bytes, while CF_HDROP points at the stored file so pasting into a folder
 // keeps the configured file format.
+func isGIFHeader(data []byte) bool {
+	return len(data) >= 6 && (bytes.Equal(data[:6], []byte("GIF87a")) || bytes.Equal(data[:6], []byte("GIF89a")))
+}
+
+// readGIFFromFiles returns the raw bytes of the first FileDrop entry whose
+// content is a GIF, regardless of its file extension (chat apps may store
+// animated GIFs as .jpg). Returns nil when none match.
+func readGIFFromFiles(paths []string) []byte {
+	for _, itemPath := range paths {
+		file, err := os.Open(itemPath)
+		if err != nil {
+			continue
+		}
+		header := make([]byte, 6)
+		_, readErr := file.Read(header)
+		file.Close()
+		if readErr != nil || !isGIFHeader(header) {
+			continue
+		}
+		info, err := os.Stat(itemPath)
+		if err != nil || info.Size() <= 0 || info.Size() > maxClipboardBytes {
+			continue
+		}
+		data, err := os.ReadFile(itemPath)
+		if err != nil || !isGIFHeader(data) {
+			continue
+		}
+		return data
+	}
+	return nil
+}
+
 func writeStoredImageClipboard(hwnd uintptr, path string) error {
 	if path == "" {
 		return fmt.Errorf("image path is empty")
@@ -62,6 +107,18 @@ func writeStoredImageClipboard(hwnd uintptr, path string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("open image: %w", err)
+	}
+	if isGIFHeader(raw) {
+		if gifFormat := registeredGIFFormat(); gifFormat != 0 {
+			dropData, err := makeDropFilesData(path)
+			if err != nil {
+				return err
+			}
+			return writeClipboardEntries(hwnd, []clipboardDataEntry{
+				{format: gifFormat, name: "GIF", data: raw},
+				{format: cfHDROP, name: "CF_HDROP", data: dropData},
+			})
+		}
 	}
 	img, err := clipboard.DecodeImage(bytes.NewReader(raw))
 	if err != nil {
@@ -293,22 +350,26 @@ func component(value, mask uint32) uint8 {
 	return uint8((uint64(componentValue) * 255) / uint64(max))
 }
 
-func saveImage(dir string, img image.Image, format string) (string, error) {
+func saveRawImage(dir string, data []byte, ext string) (string, error) {
 	if dir == "" {
 		return "", fmt.Errorf("image directory is empty")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	normalized := clipboard.NormalizeImageFormat(format)
-	name := fmt.Sprintf("clipboard-%s%s", time.Now().Format("20060102-150405.000000000"), clipboard.ImageFileExtension(normalized))
+	name := fmt.Sprintf("clipboard-%s%s", time.Now().Format("20060102-150405.000000000"), ext)
 	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+func saveImage(dir string, img image.Image, format string) (string, error) {
+	normalized := clipboard.NormalizeImageFormat(format)
 	var buf bytes.Buffer
 	if err := clipboard.EncodeImage(&buf, img, normalized); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
-		return "", err
-	}
-	return path, nil
+	return saveRawImage(dir, buf.Bytes(), clipboard.ImageFileExtension(normalized))
 }

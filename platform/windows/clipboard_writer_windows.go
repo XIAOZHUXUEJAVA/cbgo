@@ -87,23 +87,35 @@ func writeFilesClipboard(hwnd uintptr, paths []string) error {
 	return nil
 }
 
-func writeImageClipboard(hwnd uintptr, pngFormat uintptr, pngData, dibData, dibV5Data, dropData []byte) error {
-	entries := []struct {
-		format uintptr
-		name   string
-		data   []byte
-		handle uintptr
-	}{
+type clipboardDataEntry struct {
+	format uintptr
+	name   string
+	data   []byte
+}
+
+func writeImageClipboard(hwnd uintptr, pngFormat uintptr, pngData, dibData, dibV5Data, dropData []byte, extraEntries ...clipboardDataEntry) error {
+	entries := []clipboardDataEntry{
 		{format: cfDIB, name: "CF_DIB", data: dibData},
 		{format: cfDIBV5, name: "CF_DIBV5", data: dibV5Data},
 		{format: pngFormat, name: "PNG", data: pngData},
 		{format: cfHDROP, name: "CF_HDROP", data: dropData},
 	}
+	for _, extra := range extraEntries {
+		if extra.format == 0 || len(extra.data) == 0 {
+			continue
+		}
+		entries = append(entries, extra)
+	}
+	return writeClipboardEntries(hwnd, entries)
+}
+
+func writeClipboardEntries(hwnd uintptr, entries []clipboardDataEntry) error {
+	handles := make([]uintptr, len(entries))
 	freeRemaining := func() {
-		for i := range entries {
-			if entries[i].handle != 0 {
-				procGlobalFree.Call(entries[i].handle)
-				entries[i].handle = 0
+		for i := range handles {
+			if handles[i] != 0 {
+				procGlobalFree.Call(handles[i])
+				handles[i] = 0
 			}
 		}
 	}
@@ -113,7 +125,7 @@ func writeImageClipboard(hwnd uintptr, pngFormat uintptr, pngData, dibData, dibV
 			freeRemaining()
 			return fmt.Errorf("allocate %s clipboard data: %w", entries[i].name, err)
 		}
-		entries[i].handle = handle
+		handles[i] = handle
 	}
 
 	opened := false
@@ -126,20 +138,20 @@ func writeImageClipboard(hwnd uintptr, pngFormat uintptr, pngData, dibData, dibV
 	}
 	if !opened {
 		freeRemaining()
-		return fmt.Errorf("OpenClipboard failed while writing image")
+		return fmt.Errorf("OpenClipboard failed while writing clipboard data")
 	}
 	defer procCloseClipboard.Call()
 
 	if ok, _, _ := procEmptyClipboard.Call(); ok == 0 {
 		freeRemaining()
-		return fmt.Errorf("EmptyClipboard failed while writing image")
+		return fmt.Errorf("EmptyClipboard failed while writing clipboard data")
 	}
 	for i := range entries {
-		if result, _, _ := procSetClipboard.Call(entries[i].format, entries[i].handle); result == 0 {
+		if result, _, _ := procSetClipboard.Call(entries[i].format, handles[i]); result == 0 {
 			freeRemaining()
 			return fmt.Errorf("SetClipboardData(%s) failed", entries[i].name)
 		}
-		entries[i].handle = 0
+		handles[i] = 0
 	}
 	return nil
 }

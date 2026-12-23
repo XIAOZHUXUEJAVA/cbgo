@@ -62,6 +62,11 @@ export function formatDateTime(value: string) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+export function errorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replace(/^Error:\s*/i, "");
+}
+
 export function getViewTitle(view: View) {
   if (view === "settings") return "设置";
   if (view === "overview") return "剪切板概览";
