@@ -58,23 +58,21 @@ func main() {
 	captureService := app.NewCaptureService(store, func(item clipboard.Item) {
 		wailsApp.Event.Emit("clipboard:item-added", item)
 	})
-	listener, err := clipboardwindows.StartClipboardListener(captureService.Handle, store.ImagesDir())
+	listener, err := clipboardwindows.StartClipboardListener(captureService.Handle, store.ImagesDir(), storageService.GetImageFormat)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer listener.Stop()
 
 	mainWindow = newMainWindow(wailsApp, &quitting)
-	quickWindow := newQuickWindow(wailsApp, &quitting)
 	setupTray(wailsApp, showMain, &quitting)
 
-	clipboardService := clipboardwindows.NewClipboardService(listener, func() {
-		quickWindow.Hide()
-	})
+	quickWindow := newQuickClipboardWindow(wailsApp, &quitting)
+	clipboardService := clipboardwindows.NewClipboardService(listener, quickWindow.Hide)
+	quickWindow.clipboardService = clipboardService
 	wailsApp.RegisterService(application.NewService(clipboardService))
 
-	activateQuickClipboard := newQuickClipboardActivator(wailsApp, quickWindow, clipboardService)
-	shortcutService = app.NewShortcutService(store, wailsApp, activateQuickClipboard)
+	shortcutService = app.NewShortcutService(store, wailsApp, quickWindow.Toggle)
 	wailsApp.RegisterService(application.NewService(shortcutService))
 	if err := app.InitializeShortcutService(shortcutService); err != nil {
 		log.Printf("initialize quick clipboard shortcut failed: %v", err)

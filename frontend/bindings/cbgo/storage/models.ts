@@ -8,3 +8,11 @@ export interface DailyActivity {
     "date": string;
     "count": number;
 }
+
+/**
+ * MonthActivity is the number of clipboard records captured in one local month.
+ */
+export interface MonthActivity {
+    "month": string;
+    "count": number;
+}

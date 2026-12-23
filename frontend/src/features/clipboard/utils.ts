@@ -44,6 +44,13 @@ export function typeLabel(type: string) {
   return type === "text" ? "文本" : type === "image" ? "图片" : "文件";
 }
 
+export function formatMonthLabel(month: string) {
+  const [year, monthPart] = month.split("-");
+  const monthNumber = Number(monthPart);
+  if (!year || Number.isNaN(monthNumber)) return month;
+  return `${year}年${monthNumber}月`;
+}
+
 export function formatTime(value: string) {
   return new Date(value).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
 }

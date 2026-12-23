@@ -8,7 +8,7 @@ import { OverviewView } from "@/features/clipboard/components/OverviewView";
 import { RecordListCard } from "@/features/clipboard/components/RecordListCard";
 import { SettingsView } from "@/features/clipboard/components/SettingsView";
 import { useClipboardHistory } from "@/features/clipboard/hooks/useClipboardHistory";
-import { filterRecords, getRecordCounts, getViewTitle, typeLabel } from "@/features/clipboard/utils";
+import { filterRecords, formatMonthLabel, getRecordCounts, getViewTitle, typeLabel } from "@/features/clipboard/utils";
 import type { ClipboardRecord, View } from "@/features/clipboard/types";
 import QuickClipboard from "@/features/clipboard/components/QuickClipboard";
 import "./style.css";
@@ -21,7 +21,7 @@ type PendingConfirm = {
 };
 
 function App() {
-  const { records, activity, loadError, refresh, clearLoadError, toggleFavorite, deleteRecord, clearHistory } = useClipboardHistory();
+  const { records, activity, months, loadError, refresh, clearLoadError, toggleFavorite, deleteRecord, clearHistory, clearMonth } = useClipboardHistory();
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>("overview");
   const [confirmState, setConfirmState] = useState<PendingConfirm | null>(null);
@@ -110,12 +110,32 @@ function App() {
   const requestClearHistory = () => {
     setConfirmState({
       title: "清空全部历史？",
-      description: "将删除本机保存的所有剪切板记录，此操作不可撤销。",
+      description: "仅清空本软件记录，不影响系统剪切板历史，此操作不可撤销。",
       confirmLabel: "清空全部",
       onConfirm: async () => {
         try {
           await clearHistory();
           setNotice("历史记录已清空");
+        } catch {
+          setNotice("清空历史失败，请重试");
+        }
+      },
+    });
+  };
+
+  const requestClearMonth = (month: string, count: number) => {
+    const [yearPart, monthPart] = month.split("-");
+    const year = Number(yearPart);
+    const monthNumber = Number(monthPart);
+    const label = formatMonthLabel(month);
+    setConfirmState({
+      title: `清空 ${label} 的历史？`,
+      description: `将删除本软件中 ${label} 保存的 ${count} 条记录，不影响系统剪切板历史，此操作不可撤销。`,
+      confirmLabel: "清空该月",
+      onConfirm: async () => {
+        try {
+          const deleted = await clearMonth(year, monthNumber);
+          setNotice(`已清空 ${label} 的 ${deleted} 条历史记录`);
         } catch {
           setNotice("清空历史失败，请重试");
         }
@@ -173,7 +193,7 @@ function App() {
           )}
 
           {view === "settings" ? (
-            <SettingsView onClearHistory={requestClearHistory} />
+            <SettingsView months={months} onClearHistory={requestClearHistory} onClearMonth={requestClearMonth} />
           ) : view === "overview" ? (
             <>
               <OverviewView

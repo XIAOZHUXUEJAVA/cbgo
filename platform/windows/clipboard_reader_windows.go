@@ -87,13 +87,17 @@ func (l *ClipboardListener) capture(sequence uint32) bool {
 		log.Printf("decode image clipboard data failed (sequence=%d, format=%d): %v", sequence, snapshot.imageFormat, err)
 		return true
 	}
-	path, err := savePNG(l.imageDir, img)
+	format := clipboard.FormatPNG
+	if l.imageFormat != nil {
+		format = clipboard.NormalizeImageFormat(l.imageFormat())
+	}
+	path, err := saveImage(l.imageDir, img, format)
 	if err != nil {
 		log.Printf("save clipboard image failed (sequence=%d): %v", sequence, err)
 	} else {
-		log.Printf("clipboard image saved (sequence=%d, format=%d, size=%dx%d)", sequence, snapshot.imageFormat, img.Bounds().Dx(), img.Bounds().Dy())
+		log.Printf("clipboard image saved (sequence=%d, format=%d, size=%dx%d, saved=%s)", sequence, snapshot.imageFormat, img.Bounds().Dx(), img.Bounds().Dy(), filepath.Ext(path))
 		l.suppressClipboardWriterUpdates()
-		if err := writePNGClipboard(l.hwnd, path); err != nil {
+		if err := writeStoredImageClipboard(l.hwnd, path); err != nil {
 			log.Printf("write image back to clipboard failed (sequence=%d): %v", sequence, err)
 		} else {
 			// Extend the window after the write as well, because Windows may

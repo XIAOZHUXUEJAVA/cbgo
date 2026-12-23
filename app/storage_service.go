@@ -9,9 +9,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"cbgo/clipboard"
 	"cbgo/storage"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
+
+const imageFormatSetting = "image_format"
 
 // StorageInfo describes the active storage location for the settings page.
 type StorageInfo struct {
@@ -35,10 +38,48 @@ type StorageService struct {
 
 	mu         sync.Mutex
 	restarting atomic.Bool
+
+	formatMu    sync.RWMutex
+	imageFormat string
 }
 
 func NewStorageService(store *storage.Store, wailsApp *application.App) *StorageService {
-	return &StorageService{store: store, app: wailsApp}
+	service := &StorageService{store: store, app: wailsApp, imageFormat: clipboard.DefaultImageFormat}
+	if store != nil {
+		if saved, err := store.GetSetting(imageFormatSetting); err == nil {
+			service.imageFormat = clipboard.NormalizeImageFormat(saved)
+		}
+	}
+	return service
+}
+
+// GetImageFormat returns the format used when saving newly captured images.
+func (s *StorageService) GetImageFormat() string {
+	if s == nil {
+		return clipboard.DefaultImageFormat
+	}
+	s.formatMu.RLock()
+	defer s.formatMu.RUnlock()
+	return clipboard.NormalizeImageFormat(s.imageFormat)
+}
+
+// SetImageFormat persists the format used when saving newly captured images.
+// Existing records keep their original format.
+func (s *StorageService) SetImageFormat(format string) error {
+	if s == nil || s.store == nil {
+		return fmt.Errorf("storage service is not initialized")
+	}
+	normalized, ok := clipboard.ParseImageFormat(format)
+	if !ok {
+		return fmt.Errorf("不支持的图片格式：%s", format)
+	}
+	if err := s.store.SetSetting(imageFormatSetting, normalized); err != nil {
+		return fmt.Errorf("保存图片格式失败：%w", err)
+	}
+	s.formatMu.Lock()
+	s.imageFormat = normalized
+	s.formatMu.Unlock()
+	return nil
 }
 
 // GetStorageInfo returns the active and default storage locations.

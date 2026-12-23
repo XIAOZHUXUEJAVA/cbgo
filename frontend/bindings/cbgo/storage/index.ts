@@ -7,5 +7,6 @@ export {
 };
 
 export type {
-    DailyActivity
+    DailyActivity,
+    MonthActivity
 } from "./models.js";

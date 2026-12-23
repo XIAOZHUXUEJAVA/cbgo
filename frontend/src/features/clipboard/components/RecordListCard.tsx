@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Copy, Info, Star, Trash2 } from "lucide-react";
 import { ActionMenu } from "@/components/ui/action-menu";
 import type { ActionMenuItem } from "@/components/ui/action-menu";
@@ -6,8 +6,11 @@ import { cn } from "@/lib/utils";
 import { ImagePreviewDialog } from "./ImagePreviewDialog";
 import { RecordDetailDialog } from "./RecordDetailDialog";
 import { RecordThumbnail } from "./RecordThumbnail";
+import { useWindowVirtualRange } from "../hooks/useVirtualRange";
 import { formatDateTime, typeLabel } from "../utils";
 import type { ClipboardRecord } from "../types";
+
+const ROW_HEIGHT = 72;
 
 type RecordListCardProps = {
   records: ClipboardRecord[];
@@ -30,6 +33,11 @@ export function RecordListCard({
 }: RecordListCardProps) {
   const [previewRecord, setPreviewRecord] = useState<ClipboardRecord | null>(null);
   const [detailRecord, setDetailRecord] = useState<ClipboardRecord | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const range = useWindowVirtualRange(listRef, records.length, ROW_HEIGHT);
+  const start = Math.min(range.start, records.length);
+  const end = Math.min(range.end, records.length);
+  const visibleRecords = records.slice(start, end);
 
   return (
     <div>
@@ -37,7 +45,7 @@ export function RecordListCard({
         <h2 className="mb-2 px-1 text-sm font-semibold">{title}</h2>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
+      <div ref={listRef} className="overflow-hidden rounded-xl border border-border/60 bg-card">
         {records.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
@@ -49,47 +57,51 @@ export function RecordListCard({
             </span>
           </div>
         ) : (
-          <div className="divide-y divide-border/60">
-            {records.map((record) => {
-              const isImage = record.type === "image";
-              const isFile = record.type === "file";
-              const showMeta = !isImage && (showType || record.favorite);
-              const items: ActionMenuItem[] = [
-                {
-                  label: record.favorite ? "取消收藏" : "收藏",
-                  icon: Star,
-                  onSelect: () => onToggleFavorite(record),
-                },
-                ...(isImage || isFile
-                  ? [{ label: "详情", icon: Info, onSelect: () => setDetailRecord(record) }]
-                  : []),
-                {
-                  label: "删除记录",
-                  icon: Trash2,
-                  destructive: true,
-                  onSelect: () => onDelete(record),
-                },
-              ];
+          <>
+            {start > 0 && <div aria-hidden style={{ height: start * ROW_HEIGHT }} />}
+            <div className="divide-y divide-border/60">
+              {visibleRecords.map((record) => {
+                const isImage = record.type === "image";
+                const isFile = record.type === "file";
+                const showMeta = !isImage && (showType || record.favorite);
+                const items: ActionMenuItem[] = [
+                  {
+                    label: record.favorite ? "取消收藏" : "收藏",
+                    icon: Star,
+                    onSelect: () => onToggleFavorite(record),
+                  },
+                  ...(isImage || isFile
+                    ? [{ label: "详情", icon: Info, onSelect: () => setDetailRecord(record) }]
+                    : []),
+                  {
+                    label: "删除记录",
+                    icon: Trash2,
+                    destructive: true,
+                    onSelect: () => onDelete(record),
+                  },
+                ];
 
-              return (
-                <div className="flex h-[72px] items-center gap-3 px-4" key={record.id}>
-                  <RecordThumbnail record={record} showIcon onClick={isImage ? () => setPreviewRecord(record) : undefined} />
-                  <div className="min-w-0 flex-1">
-                    <div className={cn("truncate text-sm font-medium text-foreground", isImage && "text-right")}>{record.preview}</div>
-                    {showMeta && (
-                      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                        {showType && <span>{typeLabel(record.type)}</span>}
-                        {showType && record.favorite && <span>·</span>}
-                        {record.favorite && <Star className="size-3 fill-amber-400 text-amber-400" />}
-                      </div>
-                    )}
+                return (
+                  <div className="flex h-[72px] items-center gap-3 px-4" key={record.id}>
+                    <RecordThumbnail record={record} showIcon onClick={isImage ? () => setPreviewRecord(record) : undefined} />
+                    <div className="min-w-0 flex-1">
+                      <div className={cn("truncate text-sm font-medium text-foreground", isImage && "text-right")}>{record.preview}</div>
+                      {showMeta && (
+                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                          {showType && <span>{typeLabel(record.type)}</span>}
+                          {showType && record.favorite && <span>·</span>}
+                          {record.favorite && <Star className="size-3 fill-amber-400 text-amber-400" />}
+                        </div>
+                      )}
+                    </div>
+                    <span className="shrink-0 text-xs text-muted-foreground">{formatDateTime(record.capturedAt)}</span>
+                    <ActionMenu items={items} />
                   </div>
-                  <span className="shrink-0 text-xs text-muted-foreground">{formatDateTime(record.capturedAt)}</span>
-                  <ActionMenu items={items} />
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+            {end < records.length && <div aria-hidden style={{ height: (records.length - end) * ROW_HEIGHT }} />}
+          </>
         )}
       </div>
 

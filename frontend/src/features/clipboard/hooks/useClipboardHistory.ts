@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clipboardApi, subscribeToClipboardItems } from "../api";
 import { mergeRecords } from "../utils";
-import type { ClipboardRecord, DailyActivity } from "../types";
+import type { ClipboardRecord, DailyActivity, MonthActivity } from "../types";
 
 export function useClipboardHistory() {
   const [records, setRecords] = useState<ClipboardRecord[]>([]);
   const [activity, setActivity] = useState<DailyActivity[]>([]);
+  const [months, setMonths] = useState<MonthActivity[]>([]);
   const [loadError, setLoadError] = useState("");
   const mountedRef = useRef(true);
 
@@ -30,6 +31,15 @@ export function useClipboardHistory() {
     }
   }, []);
 
+  const loadMonths = useCallback(async () => {
+    try {
+      const list = await clipboardApi.getHistoryMonths();
+      if (mountedRef.current) setMonths(list ?? []);
+    } catch (error) {
+      console.error("加载历史月份失败", error);
+    }
+  }, []);
+
   useEffect(() => {
     const unsubscribe = subscribeToClipboardItems((item) => {
       if (mountedRef.current) setRecords((current) => mergeRecords(current, [item]));
@@ -41,7 +51,8 @@ export function useClipboardHistory() {
 
   useEffect(() => {
     void loadActivity();
-  }, [loadActivity, records]);
+    void loadMonths();
+  }, [loadActivity, loadMonths, records]);
 
   const toggleFavorite = useCallback(async (id: string) => {
     const favorite = await clipboardApi.toggleFavorite(id);
@@ -59,11 +70,22 @@ export function useClipboardHistory() {
     setRecords([]);
   }, []);
 
+  const clearMonth = useCallback(async (year: number, month: number) => {
+    const deleted = await clipboardApi.clearHistoryByMonth(year, month);
+    try {
+      const history = await clipboardApi.getHistory();
+      setRecords(history ?? []);
+    } catch (error) {
+      console.error("刷新剪切板历史失败", error);
+    }
+    return deleted ?? 0;
+  }, []);
+
   const clearLoadError = useCallback(() => setLoadError(""), []);
 
   useEffect(() => () => {
     mountedRef.current = false;
   }, []);
 
-  return { records, activity, loadError, refresh: loadHistory, clearLoadError, toggleFavorite, deleteRecord, clearHistory };
+  return { records, activity, months, loadError, refresh: loadHistory, clearLoadError, toggleFavorite, deleteRecord, clearHistory, clearMonth };
 }

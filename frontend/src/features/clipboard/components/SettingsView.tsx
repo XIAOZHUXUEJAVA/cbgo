@@ -6,12 +6,18 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
+import { formatMonthLabel } from "@/features/clipboard/utils";
+import type { MonthActivity } from "@/features/clipboard/types";
 
 type PendingStorageChange =
   | { kind: "change"; path: string; hasDatabase: boolean }
   | { kind: "reset" };
 
-type SettingsViewProps = { onClearHistory: () => void };
+type SettingsViewProps = {
+  months: MonthActivity[];
+  onClearHistory: () => void;
+  onClearMonth: (month: string, count: number) => void;
+};
 
 const DEFAULT_SHORTCUT = "Ctrl+Shift+M";
 
@@ -66,7 +72,8 @@ function errorMessage(error: unknown): string {
   return message.replace(/^Error:\s*/i, "");
 }
 
-export function SettingsView({ onClearHistory }: SettingsViewProps) {
+export function SettingsView({ months, onClearHistory, onClearMonth }: SettingsViewProps) {
+  const [selectedMonth, setSelectedMonth] = useState("");
   const [shortcut, setShortcut] = useState(DEFAULT_SHORTCUT);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,6 +83,8 @@ export function SettingsView({ onClearHistory }: SettingsViewProps) {
   const [storageBusy, setStorageBusy] = useState(false);
   const [storageNotice, setStorageNotice] = useState("");
   const [storageError, setStorageError] = useState("");
+  const [imageFormat, setImageFormat] = useState("png");
+  const [imageFormatBusy, setImageFormatBusy] = useState(false);
   const [pendingStorageChange, setPendingStorageChange] = useState<PendingStorageChange | null>(null);
 
   useEffect(() => {
@@ -92,13 +101,37 @@ export function SettingsView({ onClearHistory }: SettingsViewProps) {
 
   useEffect(() => {
     let active = true;
-    void StorageService.GetStorageInfo().then((info) => {
-      if (active) setStorageInfo(info);
+    void Promise.all([StorageService.GetStorageInfo(), StorageService.GetImageFormat()]).then(([info, format]) => {
+      if (!active) return;
+      setStorageInfo(info);
+      setImageFormat(format || "png");
     }).catch((loadError) => {
-      if (active) setStorageError(`读取数据目录失败：${errorMessage(loadError)}`);
+      if (active) setStorageError(`读取本地存储设置失败：${errorMessage(loadError)}`);
     });
     return () => { active = false; };
   }, []);
+
+  const changeImageFormat = async (nextFormat: string) => {
+    if (imageFormatBusy || nextFormat === imageFormat) return;
+    setImageFormatBusy(true);
+    setStorageError("");
+    setStorageNotice("");
+    try {
+      await StorageService.SetImageFormat(nextFormat);
+      setImageFormat(nextFormat);
+      setStorageNotice("图片格式已保存，仅对之后捕获的图片生效。");
+    } catch (changeError) {
+      setStorageError(`保存图片格式失败：${errorMessage(changeError)}`);
+    } finally {
+      setImageFormatBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    setSelectedMonth((current) => (months.some((item) => item.month === current) ? current : months[0]?.month ?? ""));
+  }, [months]);
+
+  const selectedMonthInfo = months.find((item) => item.month === selectedMonth);
 
   const saveShortcut = useCallback(async (nextShortcut: string) => {
     setBusy(true);
@@ -273,8 +306,19 @@ export function SettingsView({ onClearHistory }: SettingsViewProps) {
             <FolderOpen className="size-3.5" />更改目录
           </Button>
         </SettingRow>
-        <SettingRow label="图片格式" description="捕获后保存为 PNG">
-          <span className="shrink-0 text-sm text-muted-foreground">PNG</span>
+        <SettingRow label="图片格式" description="PNG 无损支持透明，JPEG 体积更小；仅对之后捕获的图片生效">
+          <select
+            aria-label="选择图片格式"
+            className="h-8 min-w-24 shrink-0 rounded-lg border border-border bg-card px-2 text-xs text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-wait disabled:opacity-60"
+            value={imageFormat}
+            onChange={(event) => { void changeImageFormat(event.target.value); }}
+            disabled={imageFormatBusy || !storageInfo}
+          >
+            <option value="png">PNG</option>
+            <option value="jpeg">JPEG</option>
+            <option value="bmp">BMP</option>
+            <option value="gif">GIF</option>
+          </select>
         </SettingRow>
         {storageInfo?.isCustom && (
           <div className="flex justify-end px-4 py-3">
@@ -291,6 +335,38 @@ export function SettingsView({ onClearHistory }: SettingsViewProps) {
       </SettingSection>
 
       <SettingSection title="危险操作">
+        <SettingRow label="按月份清空" description="仅删除所选月份的本软件记录，不影响系统剪切板历史">
+          <div className="flex shrink-0 items-center gap-2">
+            <select
+              aria-label="选择要清空的月份"
+              className="h-8 max-w-44 rounded-lg border border-border bg-card px-2 text-xs text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
+              value={selectedMonth}
+              onChange={(event) => setSelectedMonth(event.target.value)}
+              disabled={months.length === 0}
+            >
+              {months.length === 0 ? (
+                <option value="">暂无可清空月份</option>
+              ) : (
+                months.map((item) => (
+                  <option key={item.month} value={item.month}>
+                    {formatMonthLabel(item.month)}（{item.count} 条）
+                  </option>
+                ))
+              )}
+            </select>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              disabled={!selectedMonthInfo}
+              onClick={() => {
+                if (selectedMonthInfo) onClearMonth(selectedMonthInfo.month, selectedMonthInfo.count);
+              }}
+            >
+              <Trash2 className="size-3.5" />清空该月
+            </Button>
+          </div>
+        </SettingRow>
         <SettingRow label="清空全部历史">
           <Button
             variant="outline"

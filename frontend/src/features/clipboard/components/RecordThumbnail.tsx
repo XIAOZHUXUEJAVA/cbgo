@@ -94,7 +94,7 @@ export function RecordThumbnail({ record, compact = false, showIcon = false, onC
 
     const image = (
       <img
-        src={`/clipboard-image/${encodeURIComponent(record.id)}`}
+        src={`/clipboard-thumbnail/${encodeURIComponent(record.id)}`}
         alt=""
         loading="lazy"
         decoding="async"

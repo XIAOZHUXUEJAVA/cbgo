@@ -4,14 +4,19 @@ import { Window } from "@wailsio/runtime";
 import { ShortcutService } from "../../../../bindings/cbgo/app";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { clipboardApi } from "../api";
 import { useClipboardHistory } from "../hooks/useClipboardHistory";
+import { useElementVirtualRange } from "../hooks/useVirtualRange";
 import { filterRecords, formatTime, typeLabel } from "../utils";
 import type { CSSProperties } from "react";
 import type { ClipboardRecord } from "../types";
 import { RecordThumbnail } from "./RecordThumbnail";
+
+const ROW_HEIGHT = 80;
+const ROW_GAP = 8;
+const ROW_PITCH = ROW_HEIGHT + ROW_GAP;
+const LIST_PADDING_TOP = 4;
 
 function QuickClipboard() {
   const { records, loadError } = useClipboardHistory();
@@ -22,9 +27,13 @@ function QuickClipboard() {
   const [error, setError] = useState("");
   const [shortcut, setShortcut] = useState("Ctrl+Shift+M");
   const searchRef = useRef<HTMLInputElement>(null);
-  const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const filteredRecords = useMemo(() => filterRecords(records, listMode, query), [records, listMode, query]);
+  const range = useElementVirtualRange(listRef, filteredRecords.length, ROW_HEIGHT, ROW_GAP, LIST_PADDING_TOP);
+  const start = Math.min(range.start, filteredRecords.length);
+  const end = Math.min(range.end, filteredRecords.length);
+  const visibleRecords = filteredRecords.slice(start, end);
   const focusSearch = useCallback(() => {
     const input = searchRef.current;
     if (!input) return;
@@ -50,8 +59,18 @@ function QuickClipboard() {
   }, [filteredRecords.length]);
 
   useEffect(() => {
-    rowRefs.current[selectedIndex]?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex]);
+    const container = listRef.current;
+    if (!container || filteredRecords.length === 0) return;
+    const rowTop = LIST_PADDING_TOP + selectedIndex * ROW_PITCH;
+    const rowBottom = rowTop + ROW_HEIGHT;
+    const viewTop = container.scrollTop;
+    const viewBottom = viewTop + container.clientHeight;
+    if (rowTop < viewTop) {
+      container.scrollTop = rowTop - LIST_PADDING_TOP;
+    } else if (rowBottom > viewBottom) {
+      container.scrollTop = rowBottom - container.clientHeight;
+    }
+  }, [selectedIndex, filteredRecords.length]);
 
   const pasteRecord = useCallback(async (record: ClipboardRecord) => {
     if (busyId) return;
@@ -142,7 +161,7 @@ function QuickClipboard() {
         </div>
         <Badge variant="secondary">{filteredRecords.length}</Badge>
       </div>
-      <ScrollArea className="min-h-0 flex-1">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-3 pb-3 pt-1">
           {filteredRecords.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-border/60 bg-card py-12 text-center text-muted-foreground">
@@ -153,40 +172,46 @@ function QuickClipboard() {
               </span>
             </div>
           ) : (
-            <div className="flex flex-col gap-2">
-              {filteredRecords.map((record, index) => (
-                <button
-                  key={record.id}
-                  ref={(element) => { rowRefs.current[index] = element; }}
-                  type="button"
-                  onClick={() => { void pasteRecord(record); }}
-                  className={cn(
-                    "group relative flex h-20 w-full items-center gap-3 overflow-hidden rounded-xl border border-border/60 bg-card px-3 text-left transition-colors",
-                    index === selectedIndex
-                      ? "border-primary/30 bg-muted before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-primary"
-                      : "hover:bg-muted/60",
-                    busyId === record.id && "cursor-wait opacity-60",
-                  )}
-                >
-                  <RecordThumbnail record={record} compact showIcon />
-                  {record.type !== "image" ? (
-                    <div className="min-w-0 flex-1">
-                      <div className="line-clamp-2 break-words text-sm text-foreground">{record.preview}</div>
-                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
-                        <span>{typeLabel(record.type)}</span>
-                        {record.favorite && <><span>·</span><Star className="size-3 fill-amber-400 text-amber-400" /></>}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="min-w-0 flex-1" />
-                  )}
-                  <span className="shrink-0 text-xs text-muted-foreground">{formatTime(record.capturedAt)}</span>
-                </button>
-              ))}
-            </div>
+            <>
+              {start > 0 && <div aria-hidden style={{ height: start * ROW_PITCH }} />}
+              <div className="flex flex-col gap-2">
+                {visibleRecords.map((record, offset) => {
+                  const index = start + offset;
+                  return (
+                    <button
+                      key={record.id}
+                      type="button"
+                      onClick={() => { void pasteRecord(record); }}
+                      className={cn(
+                        "group relative flex h-20 w-full items-center gap-3 overflow-hidden rounded-xl border border-border/60 bg-card px-3 text-left transition-colors",
+                        index === selectedIndex
+                          ? "border-primary/30 bg-muted before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-primary"
+                          : "hover:bg-muted/60",
+                        busyId === record.id && "cursor-wait opacity-60",
+                      )}
+                    >
+                      <RecordThumbnail record={record} compact showIcon />
+                      {record.type !== "image" ? (
+                        <div className="min-w-0 flex-1">
+                          <div className="line-clamp-2 break-words text-sm text-foreground">{record.preview}</div>
+                          <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+                            <span>{typeLabel(record.type)}</span>
+                            {record.favorite && <><span>·</span><Star className="size-3 fill-amber-400 text-amber-400" /></>}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="min-w-0 flex-1" />
+                      )}
+                      <span className="shrink-0 text-xs text-muted-foreground">{formatTime(record.capturedAt)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {end < filteredRecords.length && <div aria-hidden style={{ height: (filteredRecords.length - end) * ROW_PITCH }} />}
+            </>
           )}
         </div>
-      </ScrollArea>
+      </div>
       {(error || loadError) && <div className="border-t border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive">{error || loadError}</div>}
       <div className="flex items-center justify-between border-t border-border/60 px-4 py-2 text-[11px] text-muted-foreground"><span>↑↓ 选择 · Enter 粘贴 · Esc 关闭</span><span>{shortcut.split("+").map((part) => part === "Super" ? "Meta" : part).join(" + ")}</span></div>
     </div>

@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"cbgo/clipboard"
 )
 
 const (
@@ -47,17 +49,31 @@ func registeredPNGFormat() uintptr {
 	return pngFormatID
 }
 
-func writePNGClipboard(hwnd uintptr, path string) error {
+var pngSignature = []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
+
+// writeStoredImageClipboard publishes a stored image (any supported format) to
+// the Windows clipboard. The "PNG" clipboard format always receives real PNG
+// bytes, while CF_HDROP points at the stored file so pasting into a folder
+// keeps the configured file format.
+func writeStoredImageClipboard(hwnd uintptr, path string) error {
 	if path == "" {
 		return fmt.Errorf("image path is empty")
 	}
-	pngData, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("open image: %w", err)
 	}
-	img, err := png.Decode(bytes.NewReader(pngData))
+	img, err := clipboard.DecodeImage(bytes.NewReader(raw))
 	if err != nil {
 		return fmt.Errorf("decode image: %w", err)
+	}
+	pngData := raw
+	if !bytes.HasPrefix(raw, pngSignature) {
+		var buffer bytes.Buffer
+		if err := png.Encode(&buffer, img); err != nil {
+			return fmt.Errorf("encode clipboard PNG data: %w", err)
+		}
+		pngData = buffer.Bytes()
 	}
 	dib, err := imageToDIB(img)
 	if err != nil {
@@ -277,17 +293,18 @@ func component(value, mask uint32) uint8 {
 	return uint8((uint64(componentValue) * 255) / uint64(max))
 }
 
-func savePNG(dir string, img image.Image) (string, error) {
+func saveImage(dir string, img image.Image, format string) (string, error) {
 	if dir == "" {
 		return "", fmt.Errorf("image directory is empty")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	name := fmt.Sprintf("clipboard-%s.png", time.Now().Format("20060102-150405.000000000"))
+	normalized := clipboard.NormalizeImageFormat(format)
+	name := fmt.Sprintf("clipboard-%s%s", time.Now().Format("20060102-150405.000000000"), clipboard.ImageFileExtension(normalized))
 	path := filepath.Join(dir, name)
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	if err := clipboard.EncodeImage(&buf, img, normalized); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {

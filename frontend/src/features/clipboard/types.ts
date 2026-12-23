@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import type { Item } from "../../../bindings/cbgo/clipboard";
-import type { DailyActivity } from "../../../bindings/cbgo/storage/models";
+import type { DailyActivity, MonthActivity } from "../../../bindings/cbgo/storage/models";
 
 export type ClipboardRecord = Item;
-export type { DailyActivity };
+export type { DailyActivity, MonthActivity };
 
 export type View = "overview" | "all" | "text" | "image" | "file" | "favorites" | "settings";
 

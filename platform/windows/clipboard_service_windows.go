@@ -55,7 +55,7 @@ func (s *ClipboardService) Paste(item clipboard.Item) error {
 	case clipboard.TextType:
 		err = writeTextClipboard(s.listener.hwnd, item.Preview)
 	case clipboard.ImageType:
-		err = writePNGClipboard(s.listener.hwnd, item.Path)
+		err = writeStoredImageClipboard(s.listener.hwnd, item.Path)
 	case clipboard.FileType:
 		paths := item.Paths
 		if len(paths) == 0 && item.Path != "" {

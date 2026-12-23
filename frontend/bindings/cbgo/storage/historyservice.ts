@@ -26,6 +26,13 @@ export function ClearHistory(): $CancellablePromise<void> {
 }
 
 /**
+ * ClearHistoryByMonth removes saved history records captured in one local month.
+ */
+export function ClearHistoryByMonth(year: number, month: number): $CancellablePromise<number> {
+    return $Call.ByID(2377732183, year, month);
+}
+
+/**
  * Delete removes one history record.
  */
 export function Delete(id: string): $CancellablePromise<void> {
@@ -44,6 +51,13 @@ export function GetDailyActivity(days: number): $CancellablePromise<$models.Dail
  */
 export function GetHistory(): $CancellablePromise<clipboard$0.Item[] | null> {
     return $Call.ByID(3836823425);
+}
+
+/**
+ * GetHistoryMonths returns per-month record counts ordered newest first.
+ */
+export function GetHistoryMonths(): $CancellablePromise<$models.MonthActivity[] | null> {
+    return $Call.ByID(3067716814);
 }
 
 /**

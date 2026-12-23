@@ -7,7 +7,9 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"cbgo/clipboard"
@@ -21,6 +23,9 @@ type Store struct {
 	imagesDir string
 	custom    bool
 	warning   string
+
+	thumbMu sync.Mutex
+	thumbs  map[string][]byte
 }
 
 // Open creates or opens the database in the configured data directory. The
@@ -415,6 +420,44 @@ func (s *Store) DailyActivity(days int) ([]DailyActivity, error) {
 	return activity, nil
 }
 
+// MonthActivity is the number of clipboard records captured in one local month.
+type MonthActivity struct {
+	Month string `json:"month"`
+	Count int    `json:"count"`
+}
+
+// MonthlyActivity returns per-month record counts ordered newest first.
+func (s *Store) MonthlyActivity() ([]MonthActivity, error) {
+	rows, err := s.db.Query(`SELECT captured_at FROM clipboard_items`)
+	if err != nil {
+		return nil, fmt.Errorf("list clipboard months: %w", err)
+	}
+	defer rows.Close()
+
+	counts := make(map[string]int)
+	for rows.Next() {
+		var capturedAt string
+		if err := rows.Scan(&capturedAt); err != nil {
+			return nil, fmt.Errorf("scan clipboard month: %w", err)
+		}
+		captured, err := time.Parse(time.RFC3339Nano, capturedAt)
+		if err != nil {
+			continue
+		}
+		counts[captured.In(time.Local).Format("2006-01")]++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate clipboard months: %w", err)
+	}
+
+	months := make([]MonthActivity, 0, len(counts))
+	for month, count := range counts {
+		months = append(months, MonthActivity{Month: month, Count: count})
+	}
+	sort.Slice(months, func(i, j int) bool { return months[i].Month > months[j].Month })
+	return months, nil
+}
+
 // ImagePath returns the absolute local file path for a stored image record.
 func (s *Store) ImagePath(id string) (string, error) {
 	var itemType, path string
@@ -467,6 +510,9 @@ func (s *Store) Delete(id string) error {
 			_ = s.removeManagedImage(path)
 		}
 	}
+	s.thumbMu.Lock()
+	delete(s.thumbs, id)
+	s.thumbMu.Unlock()
 	return nil
 }
 
@@ -498,7 +544,86 @@ func (s *Store) Clear() error {
 	for _, path := range paths {
 		_ = s.removeManagedImage(path)
 	}
+	s.thumbMu.Lock()
+	s.thumbs = nil
+	s.thumbMu.Unlock()
 	return nil
+}
+
+func inMonth(capturedAt string, year, month int) bool {
+	captured, err := time.Parse(time.RFC3339Nano, capturedAt)
+	if err != nil {
+		return false
+	}
+	local := captured.In(time.Local)
+	return local.Year() == year && int(local.Month()) == month
+}
+
+// ClearMonth removes history records captured in the given local year and
+// month, along with their managed image files. It returns the number of
+// removed records.
+func (s *Store) ClearMonth(year, month int) (int, error) {
+	if year < 1 || month < 1 || month > 12 {
+		return 0, fmt.Errorf("invalid month %04d-%02d", year, month)
+	}
+	rows, err := s.db.Query(`SELECT id, type, path, captured_at FROM clipboard_items`)
+	if err != nil {
+		return 0, fmt.Errorf("list clipboard items: %w", err)
+	}
+	var ids []string
+	imagePaths := make(map[string]struct{})
+	for rows.Next() {
+		var id, itemType, path, capturedAt string
+		if err := rows.Scan(&id, &itemType, &path, &capturedAt); err != nil {
+			_ = rows.Close()
+			return 0, fmt.Errorf("scan clipboard item: %w", err)
+		}
+		if !inMonth(capturedAt, year, month) {
+			continue
+		}
+		ids = append(ids, id)
+		if itemType == string(clipboard.ImageType) && path != "" {
+			imagePaths[path] = struct{}{}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return 0, fmt.Errorf("iterate clipboard items: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return 0, fmt.Errorf("close clipboard items: %w", err)
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, fmt.Errorf("begin clear month: %w", err)
+	}
+	for _, id := range ids {
+		if _, err := tx.Exec(`DELETE FROM clipboard_items WHERE id = ?`, id); err != nil {
+			_ = tx.Rollback()
+			return 0, fmt.Errorf("delete clipboard item: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit clear month: %w", err)
+	}
+
+	for path := range imagePaths {
+		var remaining int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM clipboard_items WHERE type = ? AND path = ?`, clipboard.ImageType, path).Scan(&remaining)
+		if remaining == 0 {
+			_ = s.removeManagedImage(path)
+		}
+	}
+	s.thumbMu.Lock()
+	for _, id := range ids {
+		delete(s.thumbs, id)
+	}
+	s.thumbMu.Unlock()
+	return len(ids), nil
 }
 
 // BackupDatabase writes a consistent snapshot of the SQLite database to dest.

@@ -56,6 +56,22 @@ func (s *HistoryService) ClearHistory() error {
 	return s.store.Clear()
 }
 
+// GetHistoryMonths returns per-month record counts ordered newest first.
+func (s *HistoryService) GetHistoryMonths() ([]MonthActivity, error) {
+	if s == nil || s.store == nil {
+		return nil, fmt.Errorf("history store is not initialized")
+	}
+	return s.store.MonthlyActivity()
+}
+
+// ClearHistoryByMonth removes saved history records captured in one local month.
+func (s *HistoryService) ClearHistoryByMonth(year int, month int) (int, error) {
+	if s == nil || s.store == nil {
+		return 0, fmt.Errorf("history store is not initialized")
+	}
+	return s.store.ClearMonth(year, month)
+}
+
 // HealthCheck provides a small database probe useful while wiring the UI.
 func (s *HistoryService) HealthCheck() error {
 	if s == nil || s.store == nil {

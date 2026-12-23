@@ -2,6 +2,7 @@ package main
 
 import (
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -12,9 +13,10 @@ import (
 )
 
 const (
-	quickWindowWidth  = 450
-	quickWindowHeight = 625
-	quickShowGrace    = 400 * time.Millisecond
+	quickWindowWidth       = 450
+	quickWindowHeight      = 625
+	quickShowGrace         = 400 * time.Millisecond
+	quickWindowIdleTimeout = 30 * time.Second
 )
 
 func activateMainWindow(window *application.WebviewWindow) {
@@ -54,8 +56,62 @@ func newMainWindow(wailsApp *application.App, quitting *atomic.Bool) *applicatio
 	return window
 }
 
-func newQuickWindow(wailsApp *application.App, quitting *atomic.Bool) *application.WebviewWindow {
-	window := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+// quickClipboardWindow owns the floating quick clipboard window. The window
+// and its WebView are created on first use and released after it stays hidden
+// for a while, so an unused quick clipboard costs no extra renderer process.
+type quickClipboardWindow struct {
+	app              *application.App
+	quitting         *atomic.Bool
+	clipboardService *clipboardwindows.ClipboardService
+
+	createMu     sync.Mutex
+	mu           sync.Mutex
+	window       *application.WebviewWindow
+	showSeq      int64
+	shownAt      time.Time
+	destroyTimer *time.Timer
+}
+
+func newQuickClipboardWindow(wailsApp *application.App, quitting *atomic.Bool) *quickClipboardWindow {
+	return &quickClipboardWindow{app: wailsApp, quitting: quitting}
+}
+
+func (q *quickClipboardWindow) Toggle() {
+	window := q.ensureWindow()
+	if window == nil {
+		return
+	}
+	if window.IsVisible() {
+		q.hide(window)
+		return
+	}
+	q.show(window)
+}
+
+func (q *quickClipboardWindow) ensureWindow() *application.WebviewWindow {
+	q.createMu.Lock()
+	defer q.createMu.Unlock()
+
+	q.mu.Lock()
+	window := q.window
+	q.mu.Unlock()
+	if window != nil {
+		return window
+	}
+	return q.createWindow()
+}
+
+func (q *quickClipboardWindow) Hide() {
+	q.mu.Lock()
+	window := q.window
+	q.mu.Unlock()
+	if window != nil {
+		q.hide(window)
+	}
+}
+
+func (q *quickClipboardWindow) createWindow() *application.WebviewWindow {
+	window := q.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       "quick-clipboard",
 		Title:                      "cbgo",
 		Width:                      quickWindowWidth,
@@ -75,14 +131,176 @@ func newQuickWindow(wailsApp *application.App, quitting *atomic.Bool) *applicati
 		},
 		URL: "/#/quick",
 	})
+	if window == nil {
+		return nil
+	}
+	q.mu.Lock()
+	q.window = window
+	q.mu.Unlock()
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		if quitting.Load() {
+		if q.quitting.Load() {
 			return
 		}
-		window.Hide()
+		q.mu.Lock()
+		mine := q.window == window
+		q.mu.Unlock()
+		if !mine {
+			return
+		}
+		q.hide(window)
 		e.Cancel()
 	})
+	window.OnWindowEvent(events.Common.WindowLostFocus, func(_ *application.WindowEvent) {
+		q.handleLostFocus(window)
+	})
+	window.OnWindowEvent(events.Common.WindowHide, func(_ *application.WindowEvent) {
+		q.scheduleDestroy(window)
+	})
 	return window
+}
+
+func (q *quickClipboardWindow) show(window *application.WebviewWindow) {
+	if q.clipboardService != nil {
+		q.clipboardService.RememberForegroundWindow()
+	}
+	q.mu.Lock()
+	if q.window != window {
+		q.mu.Unlock()
+		return
+	}
+	if q.destroyTimer != nil {
+		q.destroyTimer.Stop()
+		q.destroyTimer = nil
+	}
+	q.showSeq++
+	seq := q.showSeq
+	q.shownAt = time.Now()
+	q.mu.Unlock()
+
+	positionQuickWindow(q.app, window)
+	window.Show()
+	q.cancelDestroy(window)
+	hwnd := uintptr(window.NativeWindow())
+	for attempt := 0; attempt < 4; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt*60) * time.Millisecond)
+		}
+		if forceQuickWindowForeground(hwnd) {
+			break
+		}
+	}
+	window.Focus()
+	go func() {
+		time.Sleep(80 * time.Millisecond)
+		q.mu.Lock()
+		current := q.window == window && q.showSeq == seq
+		q.mu.Unlock()
+		if !current || !window.IsVisible() || foregroundHWND() != hwnd {
+			return
+		}
+		window.Focus()
+	}()
+}
+
+func (q *quickClipboardWindow) hide(window *application.WebviewWindow) {
+	q.mu.Lock()
+	if q.window != window {
+		q.mu.Unlock()
+		return
+	}
+	q.showSeq++
+	q.mu.Unlock()
+	window.Hide()
+}
+
+func (q *quickClipboardWindow) cancelDestroy(window *application.WebviewWindow) {
+	q.mu.Lock()
+	if q.window == window && q.destroyTimer != nil {
+		q.destroyTimer.Stop()
+		q.destroyTimer = nil
+	}
+	q.mu.Unlock()
+}
+
+func (q *quickClipboardWindow) handleLostFocus(window *application.WebviewWindow) {
+	q.mu.Lock()
+	seq := q.showSeq
+	elapsed := time.Since(q.shownAt)
+	q.mu.Unlock()
+	go func() {
+		wait := 150 * time.Millisecond
+		if elapsed < quickShowGrace {
+			wait = quickShowGrace - elapsed
+		}
+		time.Sleep(wait)
+		q.mu.Lock()
+		current := q.window == window && q.showSeq == seq
+		q.mu.Unlock()
+		if !current || !window.IsVisible() {
+			return
+		}
+		if foregroundHWND() == uintptr(window.NativeWindow()) {
+			return
+		}
+		q.hide(window)
+	}()
+}
+
+func (q *quickClipboardWindow) scheduleDestroy(window *application.WebviewWindow) {
+	q.mu.Lock()
+	if q.window != window {
+		q.mu.Unlock()
+		return
+	}
+	q.showSeq++
+	q.mu.Unlock()
+
+	if window.IsVisible() {
+		return
+	}
+
+	q.mu.Lock()
+	if q.window != window {
+		q.mu.Unlock()
+		return
+	}
+	q.showSeq++
+	seq := q.showSeq
+	if q.destroyTimer != nil {
+		q.destroyTimer.Stop()
+	}
+	q.destroyTimer = time.AfterFunc(quickWindowIdleTimeout, func() {
+		q.destroyWindow(window, seq)
+	})
+	q.mu.Unlock()
+}
+
+func (q *quickClipboardWindow) destroyWindow(window *application.WebviewWindow, seq int64) {
+	q.mu.Lock()
+	if q.window != window || q.showSeq != seq {
+		q.mu.Unlock()
+		return
+	}
+	q.mu.Unlock()
+
+	if window.IsVisible() {
+		q.mu.Lock()
+		if q.window == window && q.showSeq == seq {
+			q.destroyTimer = nil
+		}
+		q.mu.Unlock()
+		return
+	}
+
+	q.mu.Lock()
+	if q.window != window || q.showSeq != seq {
+		q.mu.Unlock()
+		return
+	}
+	q.window = nil
+	q.destroyTimer = nil
+	q.mu.Unlock()
+	window.Close()
 }
 
 func setupTray(wailsApp *application.App, showMain func(), quitting *atomic.Bool) {
@@ -100,60 +318,6 @@ func setupTray(wailsApp *application.App, showMain func(), quitting *atomic.Bool
 		wailsApp.Quit()
 	})
 	tray.SetMenu(trayMenu)
-}
-
-func newQuickClipboardActivator(wailsApp *application.App, quickWindow *application.WebviewWindow, clipboardService *clipboardwindows.ClipboardService) func() {
-	var quickShowSeq atomic.Int64
-	var quickShownAt atomic.Int64
-
-	quickWindow.OnWindowEvent(events.Common.WindowLostFocus, func(_ *application.WindowEvent) {
-		seq := quickShowSeq.Load()
-		go func() {
-			elapsed := time.Since(time.Unix(0, quickShownAt.Load()))
-			wait := 150 * time.Millisecond
-			if elapsed < quickShowGrace {
-				wait = quickShowGrace - elapsed
-			}
-			time.Sleep(wait)
-			if quickShowSeq.Load() != seq || !quickWindow.IsVisible() {
-				return
-			}
-			if foregroundHWND() == uintptr(quickWindow.NativeWindow()) {
-				return
-			}
-			quickWindow.Hide()
-		}()
-	})
-
-	return func() {
-		if quickWindow.IsVisible() {
-			quickShowSeq.Add(1)
-			quickWindow.Hide()
-			return
-		}
-		clipboardService.RememberForegroundWindow()
-		seq := quickShowSeq.Add(1)
-		quickShownAt.Store(time.Now().UnixNano())
-		positionQuickWindow(wailsApp, quickWindow)
-		quickWindow.Show()
-		hwnd := uintptr(quickWindow.NativeWindow())
-		for attempt := 0; attempt < 4; attempt++ {
-			if attempt > 0 {
-				time.Sleep(time.Duration(attempt*60) * time.Millisecond)
-			}
-			if forceQuickWindowForeground(hwnd) {
-				break
-			}
-		}
-		quickWindow.Focus()
-		go func() {
-			time.Sleep(80 * time.Millisecond)
-			if quickShowSeq.Load() != seq || !quickWindow.IsVisible() || foregroundHWND() != hwnd {
-				return
-			}
-			quickWindow.Focus()
-		}()
-	}
 }
 
 func positionQuickWindow(wailsApp *application.App, win *application.WebviewWindow) {

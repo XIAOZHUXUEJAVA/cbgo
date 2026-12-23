@@ -23,6 +23,13 @@ export function ChangeDataDirectory(path: string): $CancellablePromise<void> {
 }
 
 /**
+ * GetImageFormat returns the format used when saving newly captured images.
+ */
+export function GetImageFormat(): $CancellablePromise<string> {
+    return $Call.ByID(2690124828);
+}
+
+/**
  * GetStorageInfo returns the active and default storage locations.
  */
 export function GetStorageInfo(): $CancellablePromise<$models.StorageInfo> {
@@ -57,4 +64,12 @@ export function ResetDataDirectory(): $CancellablePromise<void> {
  */
 export function RestartApplication(): $CancellablePromise<void> {
     return $Call.ByID(3561306229);
+}
+
+/**
+ * SetImageFormat persists the format used when saving newly captured images.
+ * Existing records keep their original format.
+ */
+export function SetImageFormat(format: string): $CancellablePromise<void> {
+    return $Call.ByID(1220357776, format);
 }
