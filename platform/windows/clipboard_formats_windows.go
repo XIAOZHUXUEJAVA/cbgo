@@ -11,28 +11,51 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 const (
 	biRGB              = 0
 	biBitfields        = 3
 	biAlphaBitfields   = 6
+	bitmapInfoSize     = 40
+	bitmapV5Size       = 124
 	maxClipboardPixels = 100_000_000
 	dropFilesSize      = 20 // sizeof(DROPFILES) on Windows (x64 and x86)
+	lcsSRGB            = 0x73524742
+	lcsGMImages        = 4
 )
+
+var (
+	procRegisterClipboardFormat = user32.NewProc("RegisterClipboardFormatW")
+	pngFormatOnce               sync.Once
+	pngFormatID                 uintptr
+)
+
+func registeredPNGFormat() uintptr {
+	pngFormatOnce.Do(func() {
+		name, err := syscall.UTF16PtrFromString("PNG")
+		if err != nil {
+			return
+		}
+		id, _, _ := procRegisterClipboardFormat.Call(uintptr(unsafe.Pointer(name)))
+		pngFormatID = id
+	})
+	return pngFormatID
+}
 
 func writePNGClipboard(hwnd uintptr, path string) error {
 	if path == "" {
 		return fmt.Errorf("image path is empty")
 	}
-	file, err := os.Open(path)
+	pngData, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("open image: %w", err)
 	}
-	defer file.Close()
-	img, err := png.Decode(file)
+	img, err := png.Decode(bytes.NewReader(pngData))
 	if err != nil {
 		return fmt.Errorf("decode image: %w", err)
 	}
@@ -40,7 +63,19 @@ func writePNGClipboard(hwnd uintptr, path string) error {
 	if err != nil {
 		return err
 	}
-	return writeImageClipboard(hwnd, dib, cfDIB, path)
+	dibV5, err := imageToDIBV5(img)
+	if err != nil {
+		return err
+	}
+	dropData, err := makeDropFilesData(path)
+	if err != nil {
+		return err
+	}
+	pngFormat := registeredPNGFormat()
+	if pngFormat == 0 {
+		return fmt.Errorf("register PNG clipboard format failed")
+	}
+	return writeImageClipboard(hwnd, pngFormat, pngData, dib, dibV5, dropData)
 }
 
 func imageToDIB(img image.Image) ([]byte, error) {
@@ -50,15 +85,15 @@ func imageToDIB(img image.Image) ([]byte, error) {
 		return nil, fmt.Errorf("image dimensions are invalid")
 	}
 	rowStride := width * 4
-	data := make([]byte, 40+rowStride*height)
-	binary.LittleEndian.PutUint32(data[0:4], 40)
+	data := make([]byte, bitmapInfoSize+rowStride*height)
+	binary.LittleEndian.PutUint32(data[0:4], bitmapInfoSize)
 	binary.LittleEndian.PutUint32(data[4:8], uint32(width))
 	binary.LittleEndian.PutUint32(data[8:12], uint32(height))
 	binary.LittleEndian.PutUint16(data[12:14], 1)
 	binary.LittleEndian.PutUint16(data[14:16], 32)
 	for y := 0; y < height; y++ {
 		srcY := bounds.Min.Y + height - 1 - y
-		row := data[40+y*rowStride : 40+(y+1)*rowStride]
+		row := data[bitmapInfoSize+y*rowStride : bitmapInfoSize+(y+1)*rowStride]
 		for x := 0; x < width; x++ {
 			r, g, b, a := img.At(bounds.Min.X+x, srcY).RGBA()
 			row[x*4] = uint8(b >> 8)
@@ -70,23 +105,77 @@ func imageToDIB(img image.Image) ([]byte, error) {
 	return data, nil
 }
 
-// makeDropFilesData creates the DROPFILES payload used by Explorer when an image is pasted as a file.
-func makeDropFilesData(imagePath string) ([]byte, error) {
-	path, err := filepath.Abs(imagePath)
-	if err != nil {
-		return nil, fmt.Errorf("resolve image path: %w", err)
+func imageToDIBV5(img image.Image) ([]byte, error) {
+	bounds := img.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	if width <= 0 || height <= 0 {
+		return nil, fmt.Errorf("image dimensions are invalid")
 	}
-	utf16Path, err := syscall.UTF16FromString(path)
-	if err != nil {
-		return nil, fmt.Errorf("encode image path: %w", err)
+	rowStride := width * 4
+	data := make([]byte, bitmapV5Size+rowStride*height)
+	binary.LittleEndian.PutUint32(data[0:4], bitmapV5Size)
+	binary.LittleEndian.PutUint32(data[4:8], uint32(width))
+	binary.LittleEndian.PutUint32(data[8:12], uint32(height))
+	binary.LittleEndian.PutUint16(data[12:14], 1)
+	binary.LittleEndian.PutUint16(data[14:16], 32)
+	binary.LittleEndian.PutUint32(data[16:20], biBitfields)
+	binary.LittleEndian.PutUint32(data[20:24], uint32(rowStride*height))
+	binary.LittleEndian.PutUint32(data[40:44], 0x00FF0000)
+	binary.LittleEndian.PutUint32(data[44:48], 0x0000FF00)
+	binary.LittleEndian.PutUint32(data[48:52], 0x000000FF)
+	binary.LittleEndian.PutUint32(data[52:56], 0xFF000000)
+	binary.LittleEndian.PutUint32(data[56:60], lcsSRGB)
+	binary.LittleEndian.PutUint32(data[108:112], lcsGMImages)
+	for y := 0; y < height; y++ {
+		srcY := bounds.Min.Y + height - 1 - y
+		row := data[bitmapV5Size+y*rowStride : bitmapV5Size+(y+1)*rowStride]
+		for x := 0; x < width; x++ {
+			r, g, b, a := img.At(bounds.Min.X+x, srcY).RGBA()
+			row[x*4] = uint8(b >> 8)
+			row[x*4+1] = uint8(g >> 8)
+			row[x*4+2] = uint8(r >> 8)
+			row[x*4+3] = uint8(a >> 8)
+		}
 	}
-	utf16Path = append(utf16Path, 0)
+	return data, nil
+}
 
-	data := make([]byte, dropFilesSize+len(utf16Path)*2)
+// makeDropFilesData creates the DROPFILES payload for one or more paths.
+func makeDropFilesData(paths ...string) ([]byte, error) {
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("file list is empty")
+	}
+	var encoded [][]uint16
+	totalUnits := 0
+	for _, itemPath := range paths {
+		if itemPath == "" {
+			continue
+		}
+		absPath, err := filepath.Abs(itemPath)
+		if err != nil {
+			return nil, fmt.Errorf("resolve file path: %w", err)
+		}
+		utf16Path, err := syscall.UTF16FromString(absPath)
+		if err != nil {
+			return nil, fmt.Errorf("encode file path: %w", err)
+		}
+		encoded = append(encoded, utf16Path)
+		totalUnits += len(utf16Path)
+	}
+	if len(encoded) == 0 {
+		return nil, fmt.Errorf("file list is empty")
+	}
+	totalUnits++
+
+	data := make([]byte, dropFilesSize+totalUnits*2)
 	binary.LittleEndian.PutUint32(data[0:4], dropFilesSize)
 	binary.LittleEndian.PutUint32(data[16:20], 1)
-	for i, value := range utf16Path {
-		binary.LittleEndian.PutUint16(data[dropFilesSize+i*2:], value)
+	offset := dropFilesSize
+	for _, utf16Path := range encoded {
+		for _, value := range utf16Path {
+			binary.LittleEndian.PutUint16(data[offset:], value)
+			offset += 2
+		}
 	}
 	return data, nil
 }

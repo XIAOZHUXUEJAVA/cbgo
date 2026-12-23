@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { ImagePreviewDialog } from "./ImagePreviewDialog";
 import { RecordDetailDialog } from "./RecordDetailDialog";
 import { RecordThumbnail } from "./RecordThumbnail";
-import { formatTime, typeLabel } from "../utils";
+import { formatDateTime, typeLabel } from "../utils";
 import type { ClipboardRecord } from "../types";
 
 type RecordListCardProps = {
@@ -52,6 +52,7 @@ export function RecordListCard({
           <div className="divide-y divide-border/60">
             {records.map((record) => {
               const isImage = record.type === "image";
+              const isFile = record.type === "file";
               const showMeta = !isImage && (showType || record.favorite);
               const items: ActionMenuItem[] = [
                 {
@@ -59,7 +60,7 @@ export function RecordListCard({
                   icon: Star,
                   onSelect: () => onToggleFavorite(record),
                 },
-                ...(isImage
+                ...(isImage || isFile
                   ? [{ label: "详情", icon: Info, onSelect: () => setDetailRecord(record) }]
                   : []),
                 {
@@ -83,7 +84,7 @@ export function RecordListCard({
                       </div>
                     )}
                   </div>
-                  <span className="shrink-0 text-xs text-muted-foreground">{formatTime(record.capturedAt)}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatDateTime(record.capturedAt)}</span>
                   <ActionMenu items={items} />
                 </div>
               );

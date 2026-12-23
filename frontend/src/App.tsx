@@ -28,6 +28,8 @@ function App() {
   const [notice, setNotice] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const lastContentViewRef = useRef<View>("overview");
+  const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
 
   const counts = useMemo(() => getRecordCounts(records), [records]);
   const filteredRecords = useMemo(() => filterRecords(records, view, query), [records, view, query]);
@@ -41,16 +43,35 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (view !== "settings") lastContentViewRef.current = view;
+  }, [view]);
+
+  useEffect(() => {
+    if (view === "settings" || !pendingSearchFocus) return;
+    setPendingSearchFocus(false);
+    const input = searchRef.current;
+    input?.focus();
+    input?.select();
+  }, [view, pendingSearchFocus]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        searchRef.current?.focus();
+      if (!event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (event.code !== "KeyK" && event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      if (view === "settings") {
+        setPendingSearchFocus(true);
+        setView(lastContentViewRef.current);
+        return;
       }
+      const input = searchRef.current;
+      input?.focus();
+      input?.select();
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [view]);
 
   const setNavigation = (nextView: View) => {
     setView(nextView);

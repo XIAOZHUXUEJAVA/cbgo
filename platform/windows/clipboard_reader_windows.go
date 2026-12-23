@@ -3,7 +3,11 @@
 package windows
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
+	"image"
+	"image/png"
 	"log"
 	"path/filepath"
 	"syscall"
@@ -14,6 +18,7 @@ import (
 )
 
 const (
+	cfBitmap          = 2
 	cfDIB             = 8
 	cfUnicodeText     = 13
 	cfDIBV5           = 17
@@ -24,7 +29,28 @@ type clipboardSnapshot struct {
 	text        string
 	imageData   []byte
 	imageFormat uintptr
+	imageIsPNG  bool
+	files       []string
 }
+
+type bitmap struct {
+	bmType       int32
+	bmWidth      int32
+	bmHeight     int32
+	bmWidthBytes int32
+	bmPlanes     uint16
+	bmBitsPixel  uint16
+	bmBits       uintptr
+}
+
+var (
+	procMultiByteToWideChar = kernel32.NewProc("MultiByteToWideChar")
+	gdi32                   = syscall.NewLazyDLL("gdi32.dll")
+	procGetObject           = gdi32.NewProc("GetObjectW")
+	procGetDIBits           = gdi32.NewProc("GetDIBits")
+	procGetDC               = user32.NewProc("GetDC")
+	procReleaseDC           = user32.NewProc("ReleaseDC")
+)
 
 // capture only holds the Windows clipboard open while copying raw data into
 // process-owned memory. Image decoding and file I/O happen after CloseClipboard.
@@ -43,11 +69,20 @@ func (l *ClipboardListener) capture(sequence uint32) bool {
 		return true
 	}
 
+	if len(snapshot.imageData) == 0 && snapshot.text == "" && len(snapshot.files) > 0 {
+		log.Printf("clipboard files (sequence=%d): %d item(s)", sequence, len(snapshot.files))
+		l.emitRecord(clipboard.Item{
+			ID: fmt.Sprintf("file-%d-%d", sequence, time.Now().UnixNano()), Type: clipboard.FileType,
+			Preview: fileListPreview(snapshot.files), Paths: snapshot.files, Sequence: sequence, CapturedAt: time.Now().Format(time.RFC3339Nano),
+		})
+		return true
+	}
+
 	if len(snapshot.imageData) == 0 {
 		return true
 	}
 
-	img, err := decodeDIB(snapshot.imageData)
+	img, err := decodeClipboardImage(snapshot)
 	if err != nil {
 		log.Printf("decode image clipboard data failed (sequence=%d, format=%d): %v", sequence, snapshot.imageFormat, err)
 		return true
@@ -58,7 +93,7 @@ func (l *ClipboardListener) capture(sequence uint32) bool {
 	} else {
 		log.Printf("clipboard image saved (sequence=%d, format=%d, size=%dx%d)", sequence, snapshot.imageFormat, img.Bounds().Dx(), img.Bounds().Dy())
 		l.suppressClipboardWriterUpdates()
-		if err := writeImageClipboard(l.hwnd, snapshot.imageData, snapshot.imageFormat, path); err != nil {
+		if err := writePNGClipboard(l.hwnd, path); err != nil {
 			log.Printf("write image back to clipboard failed (sequence=%d): %v", sequence, err)
 		} else {
 			// Extend the window after the write as well, because Windows may
@@ -72,6 +107,13 @@ func (l *ClipboardListener) capture(sequence uint32) bool {
 		})
 	}
 	return true
+}
+
+func decodeClipboardImage(snapshot clipboardSnapshot) (image.Image, error) {
+	if snapshot.imageIsPNG {
+		return png.Decode(bytes.NewReader(snapshot.imageData))
+	}
+	return decodeDIB(snapshot.imageData)
 }
 
 func (l *ClipboardListener) emitRecord(record clipboard.Item) {
@@ -100,6 +142,7 @@ func readClipboardSnapshot(hwnd uintptr) (clipboardSnapshot, error) {
 		}
 	}
 
+loop:
 	for _, format := range []uintptr{cfDIBV5, cfDIB} {
 		available, _, _ := procIsClipboardFmt.Call(format)
 		if available == 0 {
@@ -112,9 +155,219 @@ func readClipboardSnapshot(hwnd uintptr) (clipboardSnapshot, error) {
 		}
 		snapshot.imageData = data
 		snapshot.imageFormat = format
-		break
+		break loop
+	}
+	if len(snapshot.imageData) == 0 {
+		if format := registeredPNGFormat(); format != 0 {
+			if available, _, _ := procIsClipboardFmt.Call(format); available != 0 {
+				data, err := readClipboardBytes(format, 8)
+				if err != nil {
+					log.Printf("read PNG clipboard data failed: %v", err)
+				} else {
+					snapshot.imageData = data
+					snapshot.imageFormat = format
+					snapshot.imageIsPNG = true
+				}
+			}
+		}
+	}
+	if len(snapshot.imageData) == 0 {
+		if available, _, _ := procIsClipboardFmt.Call(cfBitmap); available != 0 {
+			data, err := readBitmapAsDIB()
+			if err != nil {
+				log.Printf("read bitmap clipboard data failed: %v", err)
+			} else {
+				snapshot.imageData = data
+				snapshot.imageFormat = cfBitmap
+			}
+		}
+	}
+
+	if len(snapshot.imageData) == 0 && snapshot.text == "" {
+		if available, _, _ := procIsClipboardFmt.Call(cfHDROP); available != 0 {
+			files, err := readDropFiles()
+			if err != nil {
+				log.Printf("read file clipboard data failed: %v", err)
+			} else {
+				snapshot.files = files
+			}
+		}
 	}
 	return snapshot, nil
+}
+
+func readBitmapAsDIB() ([]byte, error) {
+	hBitmap, _, _ := procGetClipboardData.Call(cfBitmap)
+	if hBitmap == 0 {
+		return nil, fmt.Errorf("GetClipboardData returned null")
+	}
+	var bm bitmap
+	if copied, _, _ := procGetObject.Call(hBitmap, unsafe.Sizeof(bm), uintptr(unsafe.Pointer(&bm))); copied == 0 {
+		return nil, fmt.Errorf("GetObjectW failed")
+	}
+	if bm.bmWidth <= 0 || bm.bmHeight <= 0 {
+		return nil, fmt.Errorf("invalid bitmap dimensions: %dx%d", bm.bmWidth, bm.bmHeight)
+	}
+	width, height := int(bm.bmWidth), int(bm.bmHeight)
+	if int64(width)*int64(height) > maxClipboardPixels {
+		return nil, fmt.Errorf("bitmap is too large: %dx%d", width, height)
+	}
+	rowStride := width * 4
+	data := make([]byte, bitmapInfoSize+rowStride*height)
+	binary.LittleEndian.PutUint32(data[0:4], bitmapInfoSize)
+	binary.LittleEndian.PutUint32(data[4:8], uint32(width))
+	binary.LittleEndian.PutUint32(data[8:12], uint32(height))
+	binary.LittleEndian.PutUint16(data[12:14], 1)
+	binary.LittleEndian.PutUint16(data[14:16], 32)
+	binary.LittleEndian.PutUint32(data[20:24], uint32(rowStride*height))
+
+	hdc, _, _ := procGetDC.Call(0)
+	if hdc == 0 {
+		return nil, fmt.Errorf("GetDC failed")
+	}
+	defer procReleaseDC.Call(0, hdc)
+	scanLines, _, _ := procGetDIBits.Call(
+		hdc,
+		hBitmap,
+		0,
+		uintptr(height),
+		uintptr(unsafe.Pointer(&data[bitmapInfoSize])),
+		uintptr(unsafe.Pointer(&data[0])),
+		0,
+	)
+	if scanLines == 0 {
+		return nil, fmt.Errorf("GetDIBits failed")
+	}
+	return data, nil
+}
+
+func readClipboardBytes(format uintptr, minSize uintptr) ([]byte, error) {
+	h, _, _ := procGetClipboardData.Call(format)
+	if h == 0 {
+		return nil, fmt.Errorf("GetClipboardData returned null")
+	}
+	ptr, _, _ := procGlobalLock.Call(h)
+	if ptr == 0 {
+		return nil, fmt.Errorf("GlobalLock returned null")
+	}
+	defer procGlobalUnlock.Call(h)
+	size, _, _ := procGlobalSize.Call(h)
+	if size < minSize || size > maxClipboardBytes {
+		return nil, fmt.Errorf("invalid clipboard data size: %d", size)
+	}
+	data := make([]byte, int(size))
+	copy(data, unsafe.Slice((*byte)(unsafe.Pointer(ptr)), int(size)))
+	return data, nil
+}
+
+func fileListPreview(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	name := filepath.Base(paths[0])
+	if len(paths) == 1 {
+		return name
+	}
+	return fmt.Sprintf("%s 等 %d 个文件", name, len(paths))
+}
+
+func readDropFiles() ([]string, error) {
+	h, _, _ := procGetClipboardData.Call(cfHDROP)
+	if h == 0 {
+		return nil, fmt.Errorf("GetClipboardData returned null")
+	}
+	ptr, _, _ := procGlobalLock.Call(h)
+	if ptr == 0 {
+		return nil, fmt.Errorf("GlobalLock returned null")
+	}
+	defer procGlobalUnlock.Call(h)
+	size, _, _ := procGlobalSize.Call(h)
+	if size < dropFilesSize || size > maxClipboardBytes {
+		return nil, fmt.Errorf("invalid file list size: %d", size)
+	}
+	data := make([]byte, int(size))
+	copy(data, unsafe.Slice((*byte)(unsafe.Pointer(ptr)), int(size)))
+	return parseDropFilesData(data)
+}
+
+func parseDropFilesData(data []byte) ([]string, error) {
+	if len(data) < dropFilesSize {
+		return nil, fmt.Errorf("DROPFILES header is too small")
+	}
+	offset := int(binary.LittleEndian.Uint32(data[0:4]))
+	if offset < dropFilesSize || offset > len(data) {
+		return nil, fmt.Errorf("invalid DROPFILES offset: %d", offset)
+	}
+	wide := binary.LittleEndian.Uint32(data[16:20]) != 0
+	var paths []string
+	if wide {
+		paths = parseWideFileList(data[offset:])
+	} else {
+		paths = parseAnsiFileList(data[offset:])
+	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("file list is empty")
+	}
+	return paths, nil
+}
+
+func parseWideFileList(payload []byte) []string {
+	var paths []string
+	var current []uint16
+	for i := 0; i+1 < len(payload); i += 2 {
+		value := binary.LittleEndian.Uint16(payload[i : i+2])
+		if value != 0 {
+			current = append(current, value)
+			continue
+		}
+		if len(current) == 0 {
+			return paths
+		}
+		paths = append(paths, syscall.UTF16ToString(current))
+		current = current[:0]
+	}
+	if len(current) > 0 {
+		paths = append(paths, syscall.UTF16ToString(current))
+	}
+	return paths
+}
+
+func parseAnsiFileList(payload []byte) []string {
+	var paths []string
+	start := 0
+	for i, value := range payload {
+		if value != 0 {
+			continue
+		}
+		if i == start {
+			return paths
+		}
+		if decoded := decodeAnsi(payload[start:i]); decoded != "" {
+			paths = append(paths, decoded)
+		}
+		start = i + 1
+	}
+	if start < len(payload) {
+		if decoded := decodeAnsi(payload[start:]); decoded != "" {
+			paths = append(paths, decoded)
+		}
+	}
+	return paths
+}
+
+func decodeAnsi(data []byte) string {
+	if len(data) == 0 {
+		return ""
+	}
+	ptr := uintptr(unsafe.Pointer(&data[0]))
+	length := uintptr(len(data))
+	size, _, _ := procMultiByteToWideChar.Call(0, 0, ptr, length, 0, 0)
+	if size == 0 {
+		return ""
+	}
+	buf := make([]uint16, int(size))
+	procMultiByteToWideChar.Call(0, 0, ptr, length, uintptr(unsafe.Pointer(&buf[0])), size)
+	return syscall.UTF16ToString(buf)
 }
 
 func readUnicodeText() (string, error) {

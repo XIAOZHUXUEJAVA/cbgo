@@ -16,6 +16,7 @@ import { RecordThumbnail } from "./RecordThumbnail";
 function QuickClipboard() {
   const { records, loadError } = useClipboardHistory();
   const [query, setQuery] = useState("");
+  const [listMode, setListMode] = useState<"all" | "favorites">("all");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -23,11 +24,16 @@ function QuickClipboard() {
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const filteredRecords = useMemo(() => filterRecords(records, "all", query), [records, query]);
+  const filteredRecords = useMemo(() => filterRecords(records, listMode, query), [records, listMode, query]);
+  const focusSearch = useCallback(() => {
+    const input = searchRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, []);
 
   useEffect(() => {
     document.body.classList.add("mica-window");
-    const focusSearch = () => searchRef.current?.focus();
     focusSearch();
     window.addEventListener("focus", focusSearch);
     void ShortcutService.GetShortcut().then((value) => {
@@ -37,7 +43,7 @@ function QuickClipboard() {
       document.body.classList.remove("mica-window");
       window.removeEventListener("focus", focusSearch);
     };
-  }, []);
+  }, [focusSearch]);
 
   useEffect(() => {
     setSelectedIndex((index) => Math.min(index, Math.max(filteredRecords.length - 1, 0)));
@@ -63,9 +69,10 @@ function QuickClipboard() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey && event.key.toLowerCase() === "k") {
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && (event.code === "KeyK" || event.key.toLowerCase() === "k")) {
         event.preventDefault();
-        searchRef.current?.focus();
+        event.stopPropagation();
+        focusSearch();
         return;
       }
       if (event.key === "ArrowDown") {
@@ -80,9 +87,9 @@ function QuickClipboard() {
       }
     };
 
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [filteredRecords, selectedIndex, pasteRecord]);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [filteredRecords, selectedIndex, pasteRecord, focusSearch]);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-transparent text-foreground">
@@ -109,14 +116,41 @@ function QuickClipboard() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between px-4 py-2 text-xs text-muted-foreground"><span>最近记录</span><Badge variant="secondary">{filteredRecords.length}</Badge></div>
+      <div className="flex items-center justify-between px-4 py-2 text-xs">
+        <div className="flex items-center gap-0.5 rounded-lg bg-muted/60 p-0.5">
+          <button
+            type="button"
+            onClick={() => { setListMode("all"); setSelectedIndex(0); }}
+            className={cn(
+              "rounded-md px-2 py-1 text-xs transition-colors",
+              listMode === "all" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            最近记录
+          </button>
+          <button
+            type="button"
+            onClick={() => { setListMode("favorites"); setSelectedIndex(0); }}
+            className={cn(
+              "flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors",
+              listMode === "favorites" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Star className={cn("size-3", listMode === "favorites" && "fill-amber-400 text-amber-400")} />
+            收藏
+          </button>
+        </div>
+        <Badge variant="secondary">{filteredRecords.length}</Badge>
+      </div>
       <ScrollArea className="min-h-0 flex-1">
         <div className="px-3 pb-3 pt-1">
           {filteredRecords.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-border/60 bg-card py-12 text-center text-muted-foreground">
               <Clipboard className="size-8 text-muted-foreground/60" />
-              <span className="text-sm">{query ? "没有匹配的记录" : "还没有剪切板记录"}</span>
-              <span className="text-xs text-muted-foreground">复制文字或图片后，会出现在这里。</span>
+              <span className="text-sm">{query ? "没有匹配的记录" : listMode === "favorites" ? "还没有收藏记录" : "还没有剪切板记录"}</span>
+              <span className="text-xs text-muted-foreground">
+                {listMode === "favorites" ? "在主窗口收藏常用记录后，会出现在这里。" : "复制文字、图片或文件后，会出现在这里。"}
+              </span>
             </div>
           ) : (
             <div className="flex flex-col gap-2">

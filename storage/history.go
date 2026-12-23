@@ -2,6 +2,7 @@ package storage
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -148,6 +149,7 @@ CREATE TABLE IF NOT EXISTS clipboard_items (
     type TEXT NOT NULL,
     preview TEXT NOT NULL,
     path TEXT NOT NULL DEFAULT '',
+    paths TEXT NOT NULL DEFAULT '[]',
     width INTEGER NOT NULL DEFAULT 0,
     height INTEGER NOT NULL DEFAULT 0,
     sequence INTEGER NOT NULL DEFAULT 0,
@@ -164,6 +166,23 @@ CREATE TABLE IF NOT EXISTS app_settings (
 `
 	if _, err := s.db.Exec(schema); err != nil {
 		return fmt.Errorf("migrate sqlite database: %w", err)
+	}
+	if err := s.ensurePathsColumn(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *Store) ensurePathsColumn() error {
+	var count int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('clipboard_items') WHERE name = 'paths'`).Scan(&count); err != nil {
+		return fmt.Errorf("inspect clipboard items schema: %w", err)
+	}
+	if count > 0 {
+		return nil
+	}
+	if _, err := s.db.Exec(`ALTER TABLE clipboard_items ADD COLUMN paths TEXT NOT NULL DEFAULT '[]'`); err != nil {
+		return fmt.Errorf("add clipboard item paths column: %w", err)
 	}
 	return nil
 }
@@ -265,14 +284,23 @@ func (s *Store) Save(item clipboard.Item) error {
 	if item.Type == clipboard.ImageType && item.Path != "" {
 		item.Path = s.toStoredPath(item.Path)
 	}
+	paths := "[]"
+	if len(item.Paths) > 0 {
+		encoded, err := json.Marshal(item.Paths)
+		if err != nil {
+			return fmt.Errorf("encode clipboard item paths: %w", err)
+		}
+		paths = string(encoded)
+	}
 	const query = `
 INSERT INTO clipboard_items
-    (id, type, preview, path, width, height, sequence, captured_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    (id, type, preview, path, paths, width, height, sequence, captured_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     type = excluded.type,
     preview = excluded.preview,
     path = excluded.path,
+    paths = excluded.paths,
     width = excluded.width,
     height = excluded.height,
     sequence = excluded.sequence,
@@ -283,6 +311,7 @@ ON CONFLICT(id) DO UPDATE SET
 		item.Type,
 		item.Preview,
 		item.Path,
+		paths,
 		item.Width,
 		item.Height,
 		item.Sequence,
@@ -299,7 +328,7 @@ func (s *Store) List(limit int) ([]clipboard.Item, error) {
 		limit = 100
 	}
 	rows, err := s.db.Query(`
-SELECT id, type, preview, path, width, height, sequence, captured_at, is_favorite
+SELECT id, type, preview, path, paths, width, height, sequence, captured_at, is_favorite
 FROM clipboard_items
 ORDER BY captured_at DESC, rowid DESC
 LIMIT ?`, limit)
@@ -311,11 +340,13 @@ LIMIT ?`, limit)
 	items := make([]clipboard.Item, 0, limit)
 	for rows.Next() {
 		var item clipboard.Item
+		var paths string
 		if err := rows.Scan(
 			&item.ID,
 			&item.Type,
 			&item.Preview,
 			&item.Path,
+			&paths,
 			&item.Width,
 			&item.Height,
 			&item.Sequence,
@@ -323,6 +354,11 @@ LIMIT ?`, limit)
 			&item.Favorite,
 		); err != nil {
 			return nil, fmt.Errorf("scan clipboard item: %w", err)
+		}
+		if paths != "" && paths != "[]" {
+			if err := json.Unmarshal([]byte(paths), &item.Paths); err != nil {
+				log.Printf("decode clipboard item %s paths failed: %v", item.ID, err)
+			}
 		}
 		if item.Type == clipboard.ImageType {
 			item.Path = s.resolvePath(item.Path)

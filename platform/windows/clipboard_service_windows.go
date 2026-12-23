@@ -56,6 +56,12 @@ func (s *ClipboardService) Paste(item clipboard.Item) error {
 		err = writeTextClipboard(s.listener.hwnd, item.Preview)
 	case clipboard.ImageType:
 		err = writePNGClipboard(s.listener.hwnd, item.Path)
+	case clipboard.FileType:
+		paths := item.Paths
+		if len(paths) == 0 && item.Path != "" {
+			paths = []string{item.Path}
+		}
+		err = writeFilesClipboard(s.listener.hwnd, paths)
 	default:
 		err = fmt.Errorf("unsupported clipboard record type: %s", item.Type)
 	}

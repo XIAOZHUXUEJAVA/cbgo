@@ -18,6 +18,7 @@ type Item struct {
 	Type       ItemType `json:"type"`
 	Preview    string   `json:"preview"`
 	Path       string   `json:"path,omitempty"`
+	Paths      []string `json:"paths,omitempty"`
 	Width      int      `json:"width,omitempty"`
 	Height     int      `json:"height,omitempty"`
 	Sequence   uint32   `json:"sequence"`

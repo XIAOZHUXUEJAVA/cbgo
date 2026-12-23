@@ -12,6 +12,7 @@ export interface Item {
     "type": ItemType;
     "preview": string;
     "path"?: string;
+    "paths"?: string[] | null;
     "width"?: number;
     "height"?: number;
     "sequence": number;
