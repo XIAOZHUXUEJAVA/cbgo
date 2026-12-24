@@ -1,4 +1,4 @@
-import type { ClipboardRecord, HistoryFilter, RecordCounts, View } from "./types";
+import type { ClipboardRecord, HistoryFilter, View } from "./types";
 
 export const MAX_HISTORY_RECORDS = 100;
 
@@ -11,20 +11,6 @@ export function mergeRecords(current: ClipboardRecord[], incoming: ClipboardReco
   return Array.from(byId.values())
     .sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))
     .slice(0, MAX_HISTORY_RECORDS);
-}
-
-export function getRecordCounts(records: ClipboardRecord[]): RecordCounts {
-  return records.reduce<RecordCounts>(
-    (counts, record) => {
-      counts.all += 1;
-      if (record.type === "text") counts.text += 1;
-      if (record.type === "image") counts.image += 1;
-      if (record.type === "file") counts.file += 1;
-      if (record.favorite) counts.favorite += 1;
-      return counts;
-    },
-    { all: 0, text: 0, image: 0, file: 0, favorite: 0 },
-  );
 }
 
 export function filterRecords(records: ClipboardRecord[], filter: HistoryFilter, query: string) {

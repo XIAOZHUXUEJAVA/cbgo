@@ -12,7 +12,7 @@ type RecordHandler func(clipboard.Item) error
 type ClipboardListener struct{}
 type ClipboardService struct{}
 
-func StartClipboardListener(_ RecordHandler, _ string, _ func() string) (*ClipboardListener, error) {
+func StartClipboardListener(_ RecordHandler, _ string, _ func() string, _ func() bool) (*ClipboardListener, error) {
 	return nil, fmt.Errorf("clipboard listener is only supported on Windows")
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"cbgo/clipboard"
 )
@@ -90,9 +91,59 @@ LIMIT ?`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list clipboard items: %w", err)
 	}
+	return s.scanItems(rows, limit)
+}
+
+// Search returns the newest records matching query and filter across the whole history.
+func (s *Store) Search(query, filter string, limit int) ([]clipboard.Item, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 200
+	}
+
+	conditions := make([]string, 0, 2)
+	args := make([]any, 0, 4)
+	normalizedFilter := strings.ToLower(strings.TrimSpace(filter))
+	switch normalizedFilter {
+	case "text", "image", "file":
+		conditions = append(conditions, "type = ?")
+		args = append(args, normalizedFilter)
+	case "favorites":
+		conditions = append(conditions, "is_favorite = 1")
+	}
+
+	query = strings.TrimSpace(query)
+	if query != "" {
+		pattern := "%" + escapeLikePattern(query) + "%"
+		conditions = append(conditions, `(preview LIKE ? ESCAPE '\' OR type LIKE ? ESCAPE '\' OR paths LIKE ? ESCAPE '\')`)
+		args = append(args, pattern, pattern, pattern)
+	}
+
+	var builder strings.Builder
+	builder.WriteString(`
+SELECT id, type, preview, path, paths, width, height, sequence, captured_at, is_favorite
+FROM clipboard_items`)
+	if len(conditions) > 0 {
+		builder.WriteString("\nWHERE ")
+		builder.WriteString(strings.Join(conditions, " AND "))
+	}
+	builder.WriteString("\nORDER BY captured_at DESC, rowid DESC\nLIMIT ?")
+	args = append(args, limit)
+
+	rows, err := s.db.Query(builder.String(), args...)
+	if err != nil {
+		return nil, fmt.Errorf("search clipboard items: %w", err)
+	}
+	return s.scanItems(rows, limit)
+}
+
+func escapeLikePattern(value string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
+}
+
+func (s *Store) scanItems(rows *sql.Rows, capacity int) ([]clipboard.Item, error) {
 	defer rows.Close()
 
-	items := make([]clipboard.Item, 0, limit)
+	items := make([]clipboard.Item, 0, capacity)
 	for rows.Next() {
 		var item clipboard.Item
 		var paths string

@@ -1,5 +1,5 @@
 import { Copy, RotateCcw, Search, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -12,28 +12,26 @@ import { SettingsView } from "@/features/clipboard/components/SettingsView";
 import { useClipboardHistory } from "@/features/clipboard/hooks/useClipboardHistory";
 import { useRecordActions } from "@/features/clipboard/hooks/useRecordActions";
 import { useSearchShortcut } from "@/features/clipboard/hooks/useSearchShortcut";
-import { filterRecords, getRecordCounts, getViewTitle } from "@/features/clipboard/utils";
+import { getViewTitle } from "@/features/clipboard/utils";
 import type { HistoryFilter, View } from "@/features/clipboard/types";
 
 export function MainWindow() {
-  const { records, activity, months, loadError, refresh, clearLoadError, toggleFavorite, deleteRecord, clearHistory, clearMonth } = useClipboardHistory();
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState<View>("overview");
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
+  const activeFilter: HistoryFilter = view === "history" ? historyFilter : "all";
+  const { listRecords, counts, activity, months, loadError, refresh, clearLoadError, toggleFavorite, deleteRecord, clearHistory, clearMonth } = useClipboardHistory({ query, filter: activeFilter });
   const { confirmState, closeConfirm, notice, clearNotice, handleToggleFavorite, requestDelete, requestClearHistory, requestClearMonth } = useRecordActions({
     toggleFavorite,
     deleteRecord,
     clearHistory,
     clearMonth,
   });
-  const [query, setQuery] = useState("");
-  const [view, setView] = useState<View>("overview");
-  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const searchRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const lastContentViewRef = useRef<View>("overview");
   const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
 
-  const counts = useMemo(() => getRecordCounts(records), [records]);
-  const activeFilter: HistoryFilter = view === "history" ? historyFilter : "all";
-  const filteredRecords = useMemo(() => filterRecords(records, activeFilter, query), [records, activeFilter, query]);
   const title = getViewTitle(view);
   const singleTypeView = historyFilter === "text" || historyFilter === "image" || historyFilter === "file";
   const historyTabs: SegmentedTabOption<HistoryFilter>[] = [
@@ -143,7 +141,7 @@ export function MainWindow() {
                 onOpenRecent={() => { setNavigation("history"); setQuery(""); }}
               />
               <RecordListCard
-                records={filteredRecords.slice(0, 10)}
+                records={listRecords.slice(0, 10)}
                 title="最近记录"
                 query={query}
                 emptyLabel="还没有剪切板记录"
@@ -156,7 +154,7 @@ export function MainWindow() {
             <div className="space-y-4">
               <SegmentedTabs options={historyTabs} value={historyFilter} onChange={setHistoryFilter} ariaLabel="历史筛选" />
               <RecordListCard
-                records={filteredRecords}
+                records={listRecords}
                 query={query}
                 emptyLabel={historyFilter === "favorites" ? "还没有收藏记录" : "还没有剪切板记录"}
                 showType={!singleTypeView}

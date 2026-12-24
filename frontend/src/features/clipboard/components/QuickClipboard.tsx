@@ -1,5 +1,5 @@
 import { Clipboard, Search, Star, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Window } from "@wailsio/runtime";
 import { ShortcutService } from "../../../../bindings/cbgo/app";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { DEFAULT_SHORTCUT, formatShortcut } from "../constants";
 import { useClipboardHistory } from "../hooks/useClipboardHistory";
 import { useSearchShortcut } from "../hooks/useSearchShortcut";
 import { useElementVirtualRange } from "../hooks/useVirtualRange";
-import { filterRecords, formatTime, typeLabel } from "../utils";
+import { formatTime, typeLabel } from "../utils";
 import type { CSSProperties } from "react";
 import type { ClipboardRecord } from "../types";
 import { RecordThumbnail } from "./RecordThumbnail";
@@ -22,9 +22,9 @@ const ROW_PITCH = ROW_HEIGHT + ROW_GAP;
 const LIST_PADDING_TOP = 4;
 
 function QuickClipboard() {
-  const { records, loadError } = useClipboardHistory();
   const [query, setQuery] = useState("");
   const [listMode, setListMode] = useState<"all" | "favorites">("all");
+  const { listRecords: filteredRecords, loadError } = useClipboardHistory({ query, filter: listMode });
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -32,7 +32,6 @@ function QuickClipboard() {
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const filteredRecords = useMemo(() => filterRecords(records, listMode, query), [records, listMode, query]);
   const range = useElementVirtualRange(listRef, filteredRecords.length, ROW_HEIGHT, ROW_GAP, LIST_PADDING_TOP);
   const start = Math.min(range.start, filteredRecords.length);
   const end = Math.min(range.end, filteredRecords.length);

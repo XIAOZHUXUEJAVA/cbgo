@@ -16,12 +16,30 @@ func NewHistoryService(store *Store) *HistoryService {
 	return &HistoryService{store: store}
 }
 
+const searchResultLimit = 200
+
 // GetHistory loads the newest 100 clipboard records for the initial UI state.
 func (s *HistoryService) GetHistory() ([]clipboard.Item, error) {
 	if s == nil || s.store == nil {
 		return nil, fmt.Errorf("history store is not initialized")
 	}
 	return s.store.List(100)
+}
+
+// SearchHistory searches all saved records matching query within filter and returns the newest 200 matches.
+func (s *HistoryService) SearchHistory(query string, filter string) ([]clipboard.Item, error) {
+	if s == nil || s.store == nil {
+		return nil, fmt.Errorf("history store is not initialized")
+	}
+	return s.store.Search(query, filter, searchResultLimit)
+}
+
+// GetHistoryCounts returns record totals across the entire history.
+func (s *HistoryService) GetHistoryCounts() (HistoryCounts, error) {
+	if s == nil || s.store == nil {
+		return HistoryCounts{}, fmt.Errorf("history store is not initialized")
+	}
+	return s.store.Counts()
 }
 
 // GetDailyActivity returns per-day record counts for the last days including today.

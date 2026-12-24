@@ -10,6 +10,17 @@ export interface DailyActivity {
 }
 
 /**
+ * HistoryCounts holds record totals across the entire history.
+ */
+export interface HistoryCounts {
+    "all": number;
+    "text": number;
+    "image": number;
+    "file": number;
+    "favorite": number;
+}
+
+/**
  * MonthActivity is the number of clipboard records captured in one local month.
  */
 export interface MonthActivity {

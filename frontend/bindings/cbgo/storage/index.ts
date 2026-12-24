@@ -8,5 +8,6 @@ export {
 
 export type {
     DailyActivity,
+    HistoryCounts,
     MonthActivity
 } from "./models.js";

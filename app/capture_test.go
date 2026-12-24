@@ -52,3 +52,29 @@ func TestCaptureServiceDoesNotPublishWhenPersistenceFails(t *testing.T) {
 		t.Fatal("item was published after persistence failed")
 	}
 }
+
+func TestCaptureServiceSkipsRecordsWhilePaused(t *testing.T) {
+	store := &fakeHistoryStore{}
+	published := 0
+	service := NewCaptureService(store, func(clipboard.Item) { published++ })
+
+	if paused := service.TogglePaused(); !paused || !service.IsPaused() {
+		t.Fatalf("expected paused state, got paused=%v isPaused=%v", paused, service.IsPaused())
+	}
+	if err := service.Handle(clipboard.Item{ID: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.items) != 0 || published != 0 {
+		t.Fatalf("paused capture was recorded: items=%d published=%d", len(store.items), published)
+	}
+
+	if paused := service.TogglePaused(); paused || service.IsPaused() {
+		t.Fatalf("expected recording to resume, got paused=%v isPaused=%v", paused, service.IsPaused())
+	}
+	if err := service.Handle(clipboard.Item{ID: "visible"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.items) != 1 || store.items[0].ID != "visible" || published != 1 {
+		t.Fatalf("capture after resume failed: items=%#v published=%d", store.items, published)
+	}
+}

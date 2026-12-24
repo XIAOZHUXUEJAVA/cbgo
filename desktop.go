@@ -323,12 +323,26 @@ func (q *quickClipboardWindow) destroyWindow(window *application.WebviewWindow, 
 	window.Close()
 }
 
-func setupTray(wailsApp *application.App, showMain func(), quitting *atomic.Bool) {
+func setupTray(wailsApp *application.App, showMain func(), quitting *atomic.Bool, captureService *app.CaptureService) {
 	tray := wailsApp.SystemTray.New()
 	tray.SetIcon(appIcon)
 	tray.SetTooltip("cbgo")
 	tray.OnClick(showMain)
 	trayMenu := wailsApp.NewMenu()
+	pauseItem := trayMenu.Add("暂停记录")
+	pauseItem.OnClick(func(_ *application.Context) {
+		if captureService == nil {
+			return
+		}
+		if captureService.TogglePaused() {
+			pauseItem.SetLabel("恢复记录")
+			tray.SetTooltip("cbgo（已暂停记录）")
+			return
+		}
+		pauseItem.SetLabel("暂停记录")
+		tray.SetTooltip("cbgo")
+	})
+	trayMenu.AddSeparator()
 	trayMenu.Add("显示主窗口").OnClick(func(_ *application.Context) {
 		showMain()
 	})

@@ -8,6 +8,36 @@ import (
 	"cbgo/clipboard"
 )
 
+// HistoryCounts holds record totals across the entire history.
+type HistoryCounts struct {
+	All      int `json:"all"`
+	Text     int `json:"text"`
+	Image    int `json:"image"`
+	File     int `json:"file"`
+	Favorite int `json:"favorite"`
+}
+
+// Counts returns record totals across the entire history.
+func (s *Store) Counts() (HistoryCounts, error) {
+	if s == nil || s.db == nil {
+		return HistoryCounts{}, fmt.Errorf("store is not initialized")
+	}
+	var counts HistoryCounts
+	if err := s.db.QueryRow(`
+SELECT
+    COUNT(*),
+    COUNT(CASE WHEN type = ? THEN 1 END),
+    COUNT(CASE WHEN type = ? THEN 1 END),
+    COUNT(CASE WHEN type = ? THEN 1 END),
+    COUNT(CASE WHEN is_favorite = 1 THEN 1 END)
+FROM clipboard_items`,
+		clipboard.TextType, clipboard.ImageType, clipboard.FileType,
+	).Scan(&counts.All, &counts.Text, &counts.Image, &counts.File, &counts.Favorite); err != nil {
+		return HistoryCounts{}, fmt.Errorf("count clipboard items: %w", err)
+	}
+	return counts, nil
+}
+
 // DailyActivity is the number of clipboard records captured on one local day.
 type DailyActivity struct {
 	Date  string `json:"date"`

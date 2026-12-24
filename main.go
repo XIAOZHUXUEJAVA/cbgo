@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"sync/atomic"
+	"time"
 
 	"cbgo/app"
 	"cbgo/clipboard"
@@ -17,6 +18,11 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.Close()
+	if result, cleanupErr := store.RunAutoCleanup(time.Now()); cleanupErr != nil {
+		log.Printf("startup auto cleanup failed: %v", cleanupErr)
+	} else if result.Removed > 0 {
+		log.Printf("startup auto cleanup removed %d records", result.Removed)
+	}
 
 	var (
 		mainWindow *application.WebviewWindow
@@ -55,13 +61,19 @@ func main() {
 	storageService := app.NewStorageService(store, wailsApp)
 	wailsApp.RegisterService(application.NewService(storageService))
 
+	cleanupService := app.NewCleanupService(store, wailsApp)
+	wailsApp.RegisterService(application.NewService(cleanupService))
+	stopCleanup := app.StartCleanupPeriodic(cleanupService)
+	defer stopCleanup()
+
 	themeManager := app.NewThemeManager(store, wailsApp)
 	wailsApp.RegisterService(application.NewService(app.NewThemeService(themeManager)))
 
 	captureService := app.NewCaptureService(store, func(item clipboard.Item) {
 		wailsApp.Event.Emit("clipboard:item-added", item)
+		app.TriggerAutoCleanup(cleanupService)
 	})
-	listener, err := clipboardwindows.StartClipboardListener(captureService.Handle, store.ImagesDir(), storageService.GetImageFormat)
+	listener, err := clipboardwindows.StartClipboardListener(captureService.Handle, store.ImagesDir(), storageService.GetImageFormat, captureService.IsPaused)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -69,7 +81,7 @@ func main() {
 
 	mainWindow = newMainWindow(wailsApp, &quitting, themeManager)
 	themeManager.RegisterWindow(mainWindow)
-	setupTray(wailsApp, showMain, &quitting)
+	setupTray(wailsApp, showMain, &quitting, captureService)
 
 	quickWindow := newQuickClipboardWindow(wailsApp, &quitting, themeManager)
 	clipboardService := clipboardwindows.NewClipboardService(listener, quickWindow.Hide)

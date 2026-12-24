@@ -54,6 +54,13 @@ export function GetHistory(): $CancellablePromise<clipboard$0.Item[] | null> {
 }
 
 /**
+ * GetHistoryCounts returns record totals across the entire history.
+ */
+export function GetHistoryCounts(): $CancellablePromise<$models.HistoryCounts> {
+    return $Call.ByID(2685801329);
+}
+
+/**
  * GetHistoryMonths returns per-month record counts ordered newest first.
  */
 export function GetHistoryMonths(): $CancellablePromise<$models.MonthActivity[] | null> {
@@ -65,6 +72,13 @@ export function GetHistoryMonths(): $CancellablePromise<$models.MonthActivity[] 
  */
 export function HealthCheck(): $CancellablePromise<void> {
     return $Call.ByID(3856620953);
+}
+
+/**
+ * SearchHistory searches all saved records matching query within filter and returns the newest 200 matches.
+ */
+export function SearchHistory(query: string, filter: string): $CancellablePromise<clipboard$0.Item[] | null> {
+    return $Call.ByID(1393513331, query, filter);
 }
 
 /**

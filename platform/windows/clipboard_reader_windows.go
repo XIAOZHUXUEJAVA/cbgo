@@ -62,6 +62,9 @@ func (l *ClipboardListener) capture(sequence uint32) bool {
 	if err != nil {
 		return false
 	}
+	if l.recordingPaused() {
+		return true
+	}
 
 	if len(snapshot.gifData) > 0 {
 		config, err := gif.DecodeAll(bytes.NewReader(snapshot.gifData))
@@ -127,6 +130,9 @@ func (l *ClipboardListener) capture(sequence uint32) bool {
 }
 
 func (l *ClipboardListener) publishSavedImage(sequence uint32, path string, width, height int) {
+	if l.recordingPaused() {
+		return
+	}
 	l.suppressClipboardWriterUpdates()
 	if err := writeStoredImageClipboard(l.hwnd, path); err != nil {
 		log.Printf("write image back to clipboard failed (sequence=%d): %v", sequence, err)

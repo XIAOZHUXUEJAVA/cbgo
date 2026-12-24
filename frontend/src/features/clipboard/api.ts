@@ -5,6 +5,8 @@ import { HistoryService } from "../../../bindings/cbgo/storage";
 
 export const clipboardApi = {
   getHistory: () => HistoryService.GetHistory(),
+  getHistoryCounts: () => HistoryService.GetHistoryCounts(),
+  searchHistory: (query: string, filter: string) => HistoryService.SearchHistory(query, filter),
   getDailyActivity: (days: number) => HistoryService.GetDailyActivity(days),
   getHistoryMonths: () => HistoryService.GetHistoryMonths(),
   toggleFavorite: (id: string) => HistoryService.ToggleFavorite(id),
@@ -14,6 +16,15 @@ export const clipboardApi = {
   paste: (item: ClipboardItem) => ClipboardService.Paste(item),
 };
 
+export type HistoryCleanedPayload = {
+  removed: number;
+  removedIds?: string[] | null;
+};
+
 export function subscribeToClipboardItems(handler: (item: ClipboardItem) => void) {
   return Events.On("clipboard:item-added", (event: { data: ClipboardItem }) => handler(event.data));
+}
+
+export function subscribeToHistoryCleaned(handler: (payload: HistoryCleanedPayload) => void) {
+  return Events.On("clipboard:history-cleaned", (event: { data: HistoryCleanedPayload }) => handler(event.data));
 }

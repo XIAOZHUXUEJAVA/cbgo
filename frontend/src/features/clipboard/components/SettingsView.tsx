@@ -1,4 +1,5 @@
 import { AppearanceSection } from "./settings/AppearanceSection";
+import { AutoCleanupSection } from "./settings/AutoCleanupSection";
 import { DangerZoneSection } from "./settings/DangerZoneSection";
 import { ShortcutSection } from "./settings/ShortcutSection";
 import { StorageSection } from "./settings/StorageSection";
@@ -17,6 +18,7 @@ export function SettingsView({ months, onClearHistory, onClearMonth }: SettingsV
       <AppearanceSection />
       <ShortcutSection />
       <StorageSection />
+      <AutoCleanupSection />
       <DangerZoneSection months={months} onClearHistory={onClearHistory} onClearMonth={onClearMonth} />
     </div>
   );

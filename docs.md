@@ -18,14 +18,14 @@
 - 主窗口：概览统计与近 7 天复制活动、分类浏览（全部 / 文本 / 图片 / 文件 / 收藏）、搜索、收藏、删除、按全部或按月份清空、图片预览和记录详情。
 - 快速剪切板窗口：通过全局快捷键（默认 `Ctrl+Shift+M`）唤起，键盘选择后写入剪切板，并向唤起前的前台窗口发送 `Ctrl+V` 完成粘贴。
 - 桌面集成：系统托盘常驻、单实例、关闭主窗口隐藏到托盘、Mica 半透明窗口、无边框快速剪切板窗口。
-- 设置页：全局快捷键录制与冲突回滚、数据目录查看 / 切换 / 恢复默认 / 迁移并重启、图片保存格式选择。
+- 设置页：全局快捷键录制与冲突回滚、数据目录查看 / 切换 / 恢复默认 / 迁移并重启、图片保存格式选择、自动清理上限（条数 / 天数 / 图片空间，收藏项除外）。
 - 构建：可生成 `bin/cbgo.exe`，内嵌图标、版本信息与 Windows 清单。
 
 规划中（尚未实现）：
 
 - HTML / RTF 富文本记录、来源应用识别与敏感应用排除。
 - 内容哈希去重、`use_count` / `last_seen_at` 等使用信息、FTS5 全文搜索、后端分页。
-- 启动恢复扫描、临时文件原子写入、存储配额与自动清理。
+- 启动恢复扫描、临时文件原子写入。
 - 暂停 / 恢复监听、开机启动、扩展托盘菜单、记住窗口位置与大小、深色主题。
 - 安装包（NSIS / MSIX）、WebView2 检测安装、代码签名、ARM64 发布、自动更新。
 - 结构化本地日志；当前使用 Go 标准库 `log` 输出到控制台。
@@ -438,6 +438,9 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
 
 - `quick_clipboard_shortcut`：全局快捷键字符串，默认 `Ctrl+Shift+M`。
 - `image_format`：`png` / `jpeg` / `bmp`。
+- `auto_cleanup_max_records`：按条数保留上限，`0` 表示不限制。
+- `auto_cleanup_max_days`：按保留天数上限，`0` 表示不限制。
+- `auto_cleanup_max_image_mb`：图片占用空间上限（MB），`0` 表示不限制。
 
 规划中表结构（`clipboard_texts`、`clipboard_images`、`clipboard_files`、`status`、`content_hash`、`source_app_*`、`last_seen_at`、`use_count` 等）尚未实现；当前所有信息合并存储在 `clipboard_items` 中。
 
@@ -445,10 +448,13 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
 
 - `Save` 使用 `INSERT ... ON CONFLICT(id) DO UPDATE`，每次捕获生成新 ID，因此当前不做内容去重。
 - `List(limit)` 按 `captured_at DESC, rowid DESC` 返回最新记录；`limit <= 0` 或 `> 1000` 时回退为 100。
-- `HistoryService.GetHistory()` 固定加载最新 100 条，前端也限制最多保留 100 条在内存中。
-- 数据库本身当前没有自动裁剪，超过 100 条的历史仍保存在 `clipboard_items` 中，但界面只显示最新 100 条。
+- `Search(query, filter, limit)` 用 SQL `LIKE` 在全部历史中匹配 `preview`、`type`、`paths`，转义 `%`、`_`、`\`，支持 `all` / `text` / `image` / `file` / `favorites` 筛选，按捕获时间倒序返回；`limit <= 0` 或 `> 1000` 时回退为 200。
+- `HistoryService.GetHistory()` 固定加载最新 100 条，前端也限制最多保留 100 条在内存中；`HistoryService.SearchHistory(query, filter)` 搜索全部历史，最多返回最新 200 条匹配。
+- `HistoryService.GetHistoryCounts()` 通过 SQL 聚合返回全部历史的 `all` / `text` / `image` / `file` / `favorite` 数量，侧栏、分类 Tab 与概览卡片均使用该全库统计。
+- 数据库可通过自动清理按条数、天数或图片占用空间裁剪，收藏记录不会被自动清理；未设置上限时历史可无限增长。
+- 界面默认只展示最新 100 条；搜索框非空时防抖 150ms 调用后端搜索接口，按当前分类筛选并显示全库匹配结果，清空搜索后恢复最近 100 条。搜索只影响列表，侧栏统计与概览保持全库数据。
 - 图片记录返回给前端前会把相对路径解析为绝对路径。
-- 搜索目前由前端在已加载的 100 条记录上过滤（匹配 `preview`、`type`、`paths`），没有后端搜索、FTS5 或分页。
+- 暂未使用 FTS5，也没有分页；匹配超过 200 条时只返回最新 200 条。
 
 ### 8.4 活动统计
 
@@ -507,12 +513,21 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
 - 清空范围包括收藏记录，不区分是否收藏。
 - 清空只影响本软件的数据，不影响 Windows 系统剪切板历史。
 
-### 9.4 规划中
+### 9.4 自动清理
+
+- 策略保存在 `app_settings`：按条数上限、按天数上限、图片占用空间上限（MB），`0` 表示不限制；在设置页「自动清理」分组配置并保存。
+- 触发时机：应用启动、每次捕获成功后异步触发、设置保存后立即执行、运行期间每小时定时触发。
+- 清理范围始终排除收藏记录（`is_favorite = 1`）：
+  - 按天数：删除捕获时间早于 `now - N 天` 的未收藏记录。
+  - 按条数：总记录数超过上限时，按捕获时间从旧到新删除未收藏记录，直到不超过上限；若收藏记录本身超过上限则只清理未收藏记录。
+  - 图片占用空间：统计未删除记录对应的图片文件总大小（含收藏图片），超过上限时按捕获时间从旧到新删除未收藏图片记录，直到不超过上限。
+- 删除记录后同步清理不再被引用的受管图片文件和缩略图缓存，并通过 `clipboard:history-cleaned` 事件通知前端移除对应记录。
+
+### 9.5 规划中
 
 - 临时文件 + 原子 rename 写入。
 - 启动恢复扫描：清理过期临时文件、孤立图片，重建缺失缩略图。
 - 软删除状态机和失败重试队列。
-- 存储配额、保留天数与自动清理。
 - 版本化数据库迁移脚本。
 
 ---
@@ -566,8 +581,8 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
 
 - 左侧导航栏（窄屏隐藏）：概览、全部记录、文本、图片、文件、收藏、设置，并显示各类记录数量；底部为静态监听状态和版本 `v0.1.0`。
 - 顶部栏（设置页隐藏）：当前视图标题、搜索框（`Ctrl+K` 聚焦，设置页按下会切回之前的视图并聚焦搜索）、操作菜单（刷新历史、清空搜索、清空全部历史）。
-- 概览页：全部 / 文本 / 图片 / 收藏统计卡片，近 7 天复制活动柱状图，“查看全部记录”入口，最近 10 条记录列表。
-- 列表页：按视图过滤（全部 / 文本 / 图片 / 文件 / 收藏）和搜索过滤；列表按窗口滚动虚拟化渲染（行高 72px）。
+- 概览页：全部 / 文本 / 图片 / 收藏统计卡片（基于全库统计），近 7 天复制活动柱状图，“查看全部记录”入口，最近 10 条记录列表。
+- 列表页：按视图过滤（全部 / 文本 / 图片 / 文件 / 收藏）；搜索框非空时防抖调用后端搜索全部历史并沿用当前分类筛选，清空后恢复最近 100 条；分类 Tab 数量使用全库统计；列表按窗口滚动虚拟化渲染（行高 72px）。
 - 记录操作：收藏 / 取消收藏、删除（二次确认）、图片点击缩略图打开原图预览、图片和文件打开详情对话框。当前主窗口没有直接粘贴按钮或文本复制按钮。
 - 对话框：`ImagePreviewDialog` 通过 `/clipboard-image/<id>` 加载原图；`RecordDetailDialog` 展示文件路径列表或图片尺寸、文件名、捕获时间。
 - 错误与提示：加载失败、操作结果以顶部提示条或操作反馈展示；清空、删除、切换数据目录均有确认对话框。
@@ -580,7 +595,7 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
 
 - 顶部可拖拽区域和关闭按钮。
 - 搜索框自动聚焦并全选，`Ctrl+K` 聚焦。
-- 分类切换：最近记录 / 收藏。
+- 分类切换：最近记录 / 收藏；搜索框非空时防抖调用后端搜索全部历史，收藏分类下只搜索收藏记录。
 - 虚拟化列表（行高 80px），显示缩略图或文件类型图标、文本预览、收藏标记和时间。
 - 鼠标点击记录或按 `Enter` 执行粘贴；`↑` / `↓` 移动选中项并自动滚动到可见区域。
 - 底部显示操作提示和当前全局快捷键。
@@ -589,16 +604,21 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
 
 ### 11.4 设置页
 
-当前包含三个分组：
+当前包含以下分组：
 
-1. 快捷键
+1. 外观
+   - 浅色 / 深色 / 跟随系统主题切换。
+2. 快捷键
    - 录制组合键修改唤起快速剪切板的全局快捷键，必须包含 Ctrl / Alt / Shift / Meta 之一。
    - 录制时按 `Esc` 取消。
    - 保存失败（如被其他应用占用）会显示错误并保留原快捷键；支持恢复默认 `Ctrl+Shift+M`。
-2. 本地存储
+3. 本地存储
    - 展示当前数据目录，提供更改目录与恢复默认。
    - 图片格式选择：PNG / JPEG / BMP，说明仅对之后捕获的图片生效。
-3. 危险操作
+4. 自动清理
+   - 按条数保留、按天数保留、图片占用空间上限（MB），`0` 或留空表示不限制。
+   - 保存后立即生效，自动删除最早的未收藏记录，收藏项始终保留。
+5. 危险操作
    - 按月份清空：下拉选择月份（显示该月记录数量），确认后删除该月记录。
    - 清空全部历史：确认后删除全部记录和受管图片。
 
@@ -705,6 +725,7 @@ clipboard-manager/
 │   └── screenshots/
 ├── app/
 │   ├── capture.go / capture_test.go
+│   ├── cleanup_service.go / cleanup_service_test.go
 │   ├── shortcut_service.go / shortcut_service_test.go
 │   ├── storage_service.go
 │   └── relaunch_windows.go / relaunch_other.go
@@ -724,7 +745,8 @@ clipboard-manager/
 │   ├── paths.go                        数据目录、配置文件、迁移与路径工具
 │   ├── migrations.go                   SQLite 初始化、旧数据迁移、备份
 │   ├── history_items.go                历史记录与设置读写
-│   ├── activity.go                     每日 / 每月统计与按月清空
+│   ├── activity.go                     全库统计、每日 / 每月活动与按月清空
+│   ├── cleanup.go / cleanup_test.go    自动清理策略与执行
 │   ├── thumbnail.go                    内存缩略图生成与缓存
 │   ├── history_service.go              暴露给前端的 HistoryService
 │   └── history_test.go
@@ -767,6 +789,7 @@ clipboard-manager/
 │                   ├── SettingLayout.tsx
 │                   ├── ShortcutSection.tsx
 │                   ├── StorageSection.tsx
+│                   ├── AutoCleanupSection.tsx
 │                   └── DangerZoneSection.tsx
 ├── build/
 │   ├── config.yml
@@ -789,7 +812,7 @@ clipboard-manager/
 |---|---|---|
 | 剪切板监听 | message-only 窗口、`AddClipboardFormatListener`、文本 / 图片 / 文件 / GIF 捕获、序列号去重、时间窗口抑制、有限重试 | HTML / RTF、来源应用识别、敏感应用排除、暂停监听、内容哈希去重、token 抑制 |
 | 图片处理 | PNG / JPEG / BMP 可选保存、GIF 原样保真、DIB / DIBV5 / BMP 编解码、多格式写回、内存缩略图 | 原子写入、启动恢复、缩略图持久化、更多格式 |
-| 存储 | SQLite 单表历史与设置、默认目录、自定义目录切换与迁移、按月清空、旧路径和旧目录迁移 | FTS5 / 后端搜索 / 分页、保留策略与自动清理、版本化迁移、日志脱敏 |
+| 存储 | SQLite 单表历史与设置、默认目录、自定义目录切换与迁移、按月清空、自动清理（条数 / 天数 / 图片空间）、后端搜索（全历史 LIKE，最多 200 条）、旧路径和旧目录迁移 | FTS5 / 分页、版本化迁移、日志脱敏 |
 | 主窗口 | 概览统计、近 7 天活动、分类 / 收藏 / 搜索、收藏、删除、图片预览、详情、虚拟列表 | 暗色主题、主窗口快捷操作、日期分组、存储空间展示 |
 | 快速剪切板 | 全局快捷键、键盘选择、自动粘贴、失焦隐藏、空闲销毁、多显示器定位 | 可自定义窗口尺寸、更多快捷操作、粘贴失败细分提示 |
 | 桌面集成 | 托盘常驻、单实例、关闭隐藏、Mica 半透明 | 开机启动、扩展托盘菜单、记住窗口位置、设置 / 隐私 / 关于分组 |
@@ -803,7 +826,8 @@ clipboard-manager/
 
 - `app/capture_test.go`：捕获记录先持久化成功再发布；持久化失败时不发布。
 - `app/shortcut_service_test.go`：快捷键替换并保存；保存失败保留旧快捷键；应用内冲突处理。
-- `storage/history_test.go`：保存与列出历史记录。
+- `storage/history_test.go`：保存与列出历史记录；全历史搜索、按分类筛选、通配符转义与最新匹配条数限制；全库类型与收藏统计。
+- `storage/cleanup_test.go`、`app/cleanup_service_test.go`：自动清理策略保存与按条数 / 天数 / 图片空间清理，收藏项保留。
 
 ### 16.2 待补充测试方向
 
