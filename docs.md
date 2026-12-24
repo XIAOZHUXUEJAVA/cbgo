@@ -18,7 +18,7 @@
 - 主窗口：概览统计与近 7 天复制活动、分类浏览（全部 / 文本 / 图片 / 文件 / 收藏）、搜索、收藏、删除、按全部或按月份清空、图片预览和记录详情。
 - 快速剪切板窗口：通过全局快捷键（默认 `Ctrl+Shift+M`）唤起，键盘选择后写入剪切板，并向唤起前的前台窗口发送 `Ctrl+V` 完成粘贴。
 - 桌面集成：系统托盘常驻、单实例、关闭主窗口隐藏到托盘、Mica 半透明窗口、无边框快速剪切板窗口。
-- 设置页：全局快捷键录制与冲突回滚、数据目录查看 / 切换 / 恢复默认 / 迁移并重启、图片保存格式选择、自动清理上限（条数 / 天数 / 图片空间，收藏项除外）。
+- 设置页：全局快捷键录制与冲突回滚、开机自启动开关、数据目录查看 / 切换 / 恢复默认 / 迁移并重启、图片保存格式选择、自动清理上限（条数 / 天数 / 图片空间，收藏项除外）。
 - 构建：可生成 `bin/cbgo.exe`，内嵌图标、版本信息与 Windows 清单。
 
 规划中（尚未实现）：
@@ -26,7 +26,7 @@
 - HTML / RTF 富文本记录、来源应用识别与敏感应用排除。
 - 内容哈希去重、`use_count` / `last_seen_at` 等使用信息、FTS5 全文搜索、后端分页。
 - 启动恢复扫描、临时文件原子写入。
-- 暂停 / 恢复监听、开机启动、扩展托盘菜单、记住窗口位置与大小、深色主题。
+- 暂停 / 恢复监听、扩展托盘菜单、记住窗口位置与大小、深色主题。
 - 安装包（NSIS / MSIX）、WebView2 检测安装、代码签名、ARM64 发布、自动更新。
 - 结构化本地日志；当前使用 Go 标准库 `log` 输出到控制台。
 
@@ -164,6 +164,7 @@ WebView2 Runtime
 │ app.CaptureService       持久化并发布新记录    │
 │ app.StorageService       数据目录与图片格式    │
 │ app.ShortcutService      全局快捷键            │
+│ app.AutostartService     开机自启动            │
 │ windows.ClipboardService 写剪切板并自动粘贴    │
 └───────┬──────────────────────────┬───────────┘
         │                          │
@@ -188,7 +189,7 @@ WebView2 Runtime
 - `clipboard/`：应用级记录模型与图片格式编解码（PNG / JPEG / BMP / GIF 解码）。
 - `platform/windows/`：消息窗口监听、剪切板读取与写入、多格式输出、DIB / BMP 处理。
 - `storage/`：数据目录与配置、SQLite 初始化和数据迁移、历史记录读写、活动统计、缩略图和记录清理。
-- `app/`：捕获后持久化流程、设置服务（数据目录、图片格式）、全局快捷键服务与应用重启。
+- `app/`：捕获后持久化流程、设置服务（数据目录、图片格式）、全局快捷键服务、开机自启动服务与应用重启。
 - `frontend/`：React 界面、业务 API 封装、Hooks、对话框和设置页分组组件。
 
 ### 4.2 启动流程
@@ -205,11 +206,11 @@ storage.Open()
  ↓
 创建 Wails 应用（名称 cbgo、单实例、图标、前端资源、图片中间件）
  ↓
-注册 HistoryService、StorageService
+注册 HistoryService、StorageService、CleanupService、ThemeService、AutostartService
  ↓
 创建 CaptureService 并启动 Windows Clipboard Listener
  ↓
-创建主窗口和系统托盘
+创建主窗口和系统托盘（带 `--autostart` 启动时主窗口初始隐藏）
  ↓
 创建快速剪切板控制器（窗口延迟创建）
  ↓
@@ -606,23 +607,21 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
 
 当前包含以下分组：
 
-1. 外观
-   - 浅色 / 深色 / 跟随系统主题切换。
-2. 快捷键
-   - 录制组合键修改唤起快速剪切板的全局快捷键，必须包含 Ctrl / Alt / Shift / Meta 之一。
-   - 录制时按 `Esc` 取消。
-   - 保存失败（如被其他应用占用）会显示错误并保留原快捷键；支持恢复默认 `Ctrl+Shift+M`。
-3. 本地存储
-   - 展示当前数据目录，提供更改目录与恢复默认。
-   - 图片格式选择：PNG / JPEG / BMP，说明仅对之后捕获的图片生效。
-4. 自动清理
-   - 按条数保留、按天数保留、图片占用空间上限（MB），`0` 或留空表示不限制。
-   - 保存后立即生效，自动删除最早的未收藏记录，收藏项始终保留。
-5. 危险操作
+设置页分为三个紧凑分组，每组为一行小标题加一张卡片，行内只保留图标、标题与必要的副标题，单项设置不再单独占大表头：
+
+1. 通用
+   - 开机自启动：开关控制，副标题「登录后在后台启动，常驻托盘」；状态读取当前用户注册表 Run 项，被任务管理器禁用时显示为关闭。
+   - 主题模式：浅色 / 深色 / 跟随系统。
+   - 唤起快捷键：录制组合键修改唤起快速剪切板的全局快捷键，必须包含 Ctrl / Alt / Shift / Meta 之一；录制时按 `Esc` 取消；保存失败（如被其他应用占用）会显示错误并保留原快捷键。恢复默认 `Ctrl+Shift+M` 按钮位于录制控件左侧，仅在当前值非默认时显示。
+2. 存储与清理
+   - 数据目录：显示当前路径；「更改目录」与「恢复默认」同在该行，「恢复默认」仅在自定义目录时显示并紧挨数据目录。
+   - 图片格式：PNG / JPEG / BMP 下拉选择，仅对之后捕获的图片生效。
+   - 自动清理：按条数保留、按天数保留、图片占用空间上限（MB），`0` 或留空表示不限制；保存后立即生效，自动删除最早的未收藏记录，收藏项始终保留。
+3. 危险操作
    - 按月份清空：下拉选择月份（显示该月记录数量），确认后删除该月记录。
    - 清空全部历史：确认后删除全部记录和受管图片。
 
-规划中：通用、隐私、关于等设置分组；开机启动、暂停监听、打开数据目录等入口。
+规划中：隐私、关于等设置分组；暂停监听、打开数据目录等入口。
 
 ### 11.5 快捷键
 
@@ -653,9 +652,9 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
 
 - 托盘图标使用内嵌的应用图标，提示文字为 `cbgo`。
 - 单击托盘图标显示并激活主窗口。
-- 托盘菜单当前只有「显示主窗口」和「退出 cbgo」。
+- 托盘菜单包含「暂停记录 / 恢复记录」「显示主窗口」与「退出 cbgo」。
 
-规划中：暂停 / 恢复监听、清空历史、设置、打开数据目录等菜单项。
+规划中：清空历史、设置、打开数据目录等菜单项。
 
 ### 12.2 窗口行为
 
@@ -666,7 +665,7 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
 - 快速剪切板显示时通过 `AttachThreadInput`、`SetWindowPos`、`SetForegroundWindow` 等方式尝试激活到前台，最多重试 4 次。
 - 快速剪切板失焦自动隐藏；点击关闭按钮只隐藏，不退出程序。
 
-规划中：记住窗口位置和大小、多显示器更细致的 DPI 行为、开机启动。
+规划中：记住窗口位置和大小、多显示器更细致的 DPI 行为。
 
 ### 12.3 全局快捷键
 
@@ -676,6 +675,14 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_items_captured_at
 - 启动时如果保存的快捷键注册失败，会回退到默认快捷键、保存默认值并记录错误；异步注册失败由 Wails 错误处理器捕获并执行相同回滚。
 - 错误信息通过 `GetShortcutError` 显示在设置页。
 - 当前全局快捷键唯一用途是切换快速剪切板窗口，没有单独的主窗口唤起快捷键。
+
+### 12.4 开机自启动
+
+- 由 `app.AutostartService` 提供 `IsAutostartEnabled` 与 `SetAutostartEnabled`，设置页「通用」分组中以开关控制。
+- 实现位于 `app/autostart_windows.go`：写入当前用户注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `cbgo` 字符串值，内容为 `"<当前 exe 路径>" --autostart`，无需管理员权限。
+- 读取状态时校验注册表命令指向的路径与当前可执行文件一致；exe 被移动或替换后旧条目视为未启用。同时检查 `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run` 中对应值，若用户在任务管理器启动项中禁用则返回未启用；重新开启会清除该禁用记录。
+- 注册表是唯一事实来源，不写入 `app_settings`。
+- `main.go` 检测到 `--autostart` 启动参数时，主窗口以 `Hidden: true` 创建，应用静默启动并常驻托盘，不弹出主窗口。
 
 ---
 
@@ -724,6 +731,8 @@ clipboard-manager/
 ├── docs/
 │   └── screenshots/
 ├── app/
+│   ├── autostart_service.go             开机自启动服务入口
+│   ├── autostart_windows.go / autostart_other.go
 │   ├── capture.go / capture_test.go
 │   ├── cleanup_service.go / cleanup_service_test.go
 │   ├── shortcut_service.go / shortcut_service_test.go

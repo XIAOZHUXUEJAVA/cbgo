@@ -31,7 +31,7 @@ func activateMainWindow(window *application.WebviewWindow) {
 	window.Focus()
 }
 
-func newMainWindow(wailsApp *application.App, quitting *atomic.Bool, themeManager *app.ThemeManager) *application.WebviewWindow {
+func newMainWindow(wailsApp *application.App, quitting *atomic.Bool, themeManager *app.ThemeManager, startHidden bool) *application.WebviewWindow {
 	theme := application.Light
 	background := application.NewRGB(250, 250, 250)
 	if themeManager != nil {
@@ -45,6 +45,7 @@ func newMainWindow(wailsApp *application.App, quitting *atomic.Bool, themeManage
 		Height:           720,
 		MinWidth:         860,
 		MinHeight:        560,
+		Hidden:           startHidden,
 		BackgroundType:   application.BackgroundTypeTranslucent,
 		BackgroundColour: background,
 		Windows: application.WindowsWindow{

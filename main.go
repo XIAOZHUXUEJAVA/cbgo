@@ -2,6 +2,8 @@ package main
 
 import (
 	"log"
+	"slices"
+	"os"
 	"sync/atomic"
 	"time"
 
@@ -69,6 +71,8 @@ func main() {
 	themeManager := app.NewThemeManager(store, wailsApp)
 	wailsApp.RegisterService(application.NewService(app.NewThemeService(themeManager)))
 
+	wailsApp.RegisterService(application.NewService(app.NewAutostartService()))
+
 	captureService := app.NewCaptureService(store, func(item clipboard.Item) {
 		wailsApp.Event.Emit("clipboard:item-added", item)
 		app.TriggerAutoCleanup(cleanupService)
@@ -79,7 +83,8 @@ func main() {
 	}
 	defer listener.Stop()
 
-	mainWindow = newMainWindow(wailsApp, &quitting, themeManager)
+	startHidden := slices.Contains(os.Args[1:], app.AutostartLaunchArg)
+	mainWindow = newMainWindow(wailsApp, &quitting, themeManager, startHidden)
 	themeManager.RegisterWindow(mainWindow)
 	setupTray(wailsApp, showMain, &quitting, captureService)
 

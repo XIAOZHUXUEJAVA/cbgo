@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Keyboard, RotateCcw, Zap } from "lucide-react";
+import { Keyboard, RotateCcw } from "lucide-react";
 import { ShortcutService } from "../../../../../bindings/cbgo/app";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DEFAULT_SHORTCUT, formatShortcut } from "../../constants";
 import { errorMessage } from "../../utils";
-import { SettingRow, SettingSection, settingControlClass } from "./SettingLayout";
+import { SettingRow, settingControlClass } from "./SettingLayout";
 
 const keyNames: Record<string, string> = {
   " ": "Space",
@@ -144,11 +144,22 @@ export function ShortcutSection() {
 
   const shortcutHint = error
     ? <span className="text-destructive">{error}</span>
-    : notice || "按 Esc 取消录制；若组合键被其他应用占用，保存会失败并保留原快捷键。";
+    : notice || "按 Esc 取消录制；组合键被占用时保存失败并保留原快捷键。";
 
   return (
-    <SettingSection title="快捷键" subtitle="设置唤起快速剪切板的全局组合键" icon={Keyboard} hint={shortcutHint}>
-      <SettingRow label="唤起快速剪切板" icon={Zap}>
+    <SettingRow label="唤起快捷键" description={shortcutHint} icon={Keyboard}>
+      <div className="flex shrink-0 items-center gap-2">
+        {shortcut !== DEFAULT_SHORTCUT && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground hover:text-foreground"
+            onClick={() => { void resetShortcut(); }}
+            disabled={busy}
+          >
+            <RotateCcw className="size-3.5" />恢复默认
+          </Button>
+        )}
         <button
           type="button"
           className={cn(
@@ -162,18 +173,7 @@ export function ShortcutSection() {
         >
           {busy ? "保存中…" : recording ? "请按下组合键…" : formatShortcut(shortcut)}
         </button>
-      </SettingRow>
-      <div className="flex justify-end px-4 py-3">
-        <Button
-          variant="outline"
-          size="sm"
-          className="min-w-28"
-          onClick={() => { void resetShortcut(); }}
-          disabled={busy || shortcut === DEFAULT_SHORTCUT}
-        >
-          <RotateCcw className="size-3.5" />恢复默认
-        </Button>
       </div>
-    </SettingSection>
+    </SettingRow>
   );
 }

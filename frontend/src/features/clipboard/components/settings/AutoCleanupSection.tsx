@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Clock, Eraser, Image, List } from "lucide-react";
+import { Clock, Image, List } from "lucide-react";
 import { CleanupService } from "../../../../../bindings/cbgo/app";
 import type { AutoCleanupSettings } from "../../../../../bindings/cbgo/app/models";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "../../utils";
-import { SettingRow, SettingSection, settingControlClass } from "./SettingLayout";
+import { SettingRow, settingControlClass } from "./SettingLayout";
 
 type Draft = {
   maxRecords: string;
@@ -93,7 +93,7 @@ export function AutoCleanupSection() {
     const maxImageMB = parseLimit(draft.maxImageMB);
     if (maxRecords === null || maxDays === null || maxImageMB === null) {
       setNotice("");
-      setError("请输入非负整数，留空或 0 表示不限制。");
+      setError("请输入非负整数。");
       return;
     }
     setBusy(true);
@@ -112,15 +112,11 @@ export function AutoCleanupSection() {
     }
   };
 
-  const hint = error
-    ? <span className="text-destructive">{error}</span>
-    : notice || "设为 0 或留空表示不限制；收藏项不会被自动清理，保存后立即生效。";
-
   const disabled = saved === null || busy;
 
   return (
-    <SettingSection title="自动清理" subtitle="按条数、保留天数或图片占用空间自动清理旧记录" icon={Eraser} hint={hint}>
-      <SettingRow label="按条数保留" description="超过上限时删除最早的未收藏记录" icon={List}>
+    <>
+      <SettingRow label="按条数保留" description="超过上限时删除最早的未收藏记录，留空或 0 表示不限制" icon={List}>
         <LimitInput
           ariaLabel="保留条数上限"
           value={draft.maxRecords}
@@ -147,17 +143,20 @@ export function AutoCleanupSection() {
           onChange={(value) => setDraft((current) => ({ ...current, maxImageMB: value }))}
         />
       </SettingRow>
-      <div className="flex justify-end px-4 py-3">
+      <div className="flex items-center justify-between gap-4 px-4 py-3">
+        <span className={cn("min-w-0 text-xs", error ? "text-destructive" : "text-muted-foreground")}>
+          {error || notice || "收藏项不会被自动清理，保存后立即生效。"}
+        </span>
         <Button
           variant="outline"
           size="sm"
-          className="min-w-28"
+          className="min-w-28 shrink-0"
           onClick={() => { void saveSettings(); }}
           disabled={disabled || !dirty}
         >
           {busy ? "保存中…" : "保存并应用"}
         </Button>
       </div>
-    </SettingSection>
+    </>
   );
 }

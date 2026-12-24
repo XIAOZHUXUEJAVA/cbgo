@@ -1,24 +1,36 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, HardDrive, Image, RotateCcw } from "lucide-react";
+import { FolderOpen, Image, RotateCcw } from "lucide-react";
 import { StorageService } from "../../../../../bindings/cbgo/app";
 import type { StorageInfo } from "../../../../../bindings/cbgo/app/models";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Select } from "@/components/ui/select";
 import { errorMessage } from "../../utils";
 import { cn } from "@/lib/utils";
-import { SettingRow, SettingSection, settingControlClass } from "./SettingLayout";
+import { SettingRow } from "./SettingLayout";
 
 type PendingStorageChange =
   | { kind: "change"; path: string; hasDatabase: boolean }
   | { kind: "reset" };
 
+type Feedback = {
+  scope: "storage" | "format";
+  message: string;
+  error: boolean;
+};
+
+const imageFormatOptions = [
+  { value: "png", label: "PNG" },
+  { value: "jpeg", label: "JPEG" },
+  { value: "bmp", label: "BMP" },
+];
+
 export function StorageSection() {
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
   const [storageBusy, setStorageBusy] = useState(false);
-  const [storageNotice, setStorageNotice] = useState("");
-  const [storageError, setStorageError] = useState("");
   const [imageFormat, setImageFormat] = useState("png");
   const [imageFormatBusy, setImageFormatBusy] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [pendingStorageChange, setPendingStorageChange] = useState<PendingStorageChange | null>(null);
 
   useEffect(() => {
@@ -28,7 +40,7 @@ export function StorageSection() {
       setStorageInfo(info);
       setImageFormat(format || "png");
     }).catch((loadError) => {
-      if (active) setStorageError(`读取本地存储设置失败：${errorMessage(loadError)}`);
+      if (active) setFeedback({ scope: "storage", message: `读取本地存储设置失败：${errorMessage(loadError)}`, error: true });
     });
     return () => { active = false; };
   }, []);
@@ -36,14 +48,13 @@ export function StorageSection() {
   const changeImageFormat = async (nextFormat: string) => {
     if (imageFormatBusy || nextFormat === imageFormat) return;
     setImageFormatBusy(true);
-    setStorageError("");
-    setStorageNotice("");
+    setFeedback(null);
     try {
       await StorageService.SetImageFormat(nextFormat);
       setImageFormat(nextFormat);
-      setStorageNotice("图片格式已保存，仅对之后捕获的图片生效。");
+      setFeedback({ scope: "format", message: "图片格式已保存。", error: false });
     } catch (changeError) {
-      setStorageError(`保存图片格式失败：${errorMessage(changeError)}`);
+      setFeedback({ scope: "format", message: `保存图片格式失败：${errorMessage(changeError)}`, error: true });
     } finally {
       setImageFormatBusy(false);
     }
@@ -52,19 +63,18 @@ export function StorageSection() {
   const chooseDataDirectory = async () => {
     if (storageBusy) return;
     setStorageBusy(true);
-    setStorageError("");
-    setStorageNotice("");
+    setFeedback(null);
     try {
       const selected = await StorageService.PickDataDirectory();
       if (!selected) return;
       const info = await StorageService.InspectDataDirectory(selected);
       if (info.isCurrent) {
-        setStorageNotice("当前已使用该数据目录。");
+        setFeedback({ scope: "storage", message: "当前已使用该数据目录。", error: false });
         return;
       }
       setPendingStorageChange({ kind: "change", path: info.path, hasDatabase: info.hasDatabase });
     } catch (changeError) {
-      setStorageError(`选择数据目录失败：${errorMessage(changeError)}`);
+      setFeedback({ scope: "storage", message: `选择数据目录失败：${errorMessage(changeError)}`, error: true });
     } finally {
       setStorageBusy(false);
     }
@@ -73,8 +83,7 @@ export function StorageSection() {
   const applyStorageChange = async () => {
     if (!pendingStorageChange) return;
     setStorageBusy(true);
-    setStorageError("");
-    setStorageNotice("");
+    setFeedback(null);
     try {
       if (pendingStorageChange.kind === "change") {
         await StorageService.ChangeDataDirectory(pendingStorageChange.path);
@@ -82,28 +91,49 @@ export function StorageSection() {
         await StorageService.ResetDataDirectory();
       }
       setPendingStorageChange(null);
-      setStorageNotice("数据目录已更新，正在重启应用…");
+      setFeedback({ scope: "storage", message: "数据目录已更新，正在重启应用…", error: false });
       await StorageService.RestartApplication();
     } catch (changeError) {
-      setStorageError(`更改数据目录失败：${errorMessage(changeError)}`);
+      setFeedback({ scope: "storage", message: `更改数据目录失败：${errorMessage(changeError)}`, error: true });
       setPendingStorageChange(null);
     } finally {
       setStorageBusy(false);
     }
   };
 
-  const storageHint = storageError
-    ? <span className="text-destructive">{storageError}</span>
-    : storageNotice
-      ? storageNotice
-      : storageInfo?.warning
-        ? <span className="text-destructive">{storageInfo.warning}</span>
-        : undefined;
+  const storageMessage: Feedback | null = feedback?.scope === "storage"
+    ? feedback
+    : storageInfo?.warning
+      ? { scope: "storage", message: storageInfo.warning, error: true }
+      : null;
+  const formatMessage = feedback?.scope === "format" ? feedback : null;
 
   return (
     <>
-      <SettingSection title="本地存储" subtitle="数据目录与图片存储格式" icon={HardDrive} hint={storageHint}>
-        <SettingRow label="数据目录" description={storageInfo?.dataDir || "读取中…"} icon={FolderOpen}>
+      <SettingRow
+        label="数据目录"
+        icon={FolderOpen}
+        description={(
+          <>
+            <span>{storageInfo?.dataDir || "读取中…"}</span>
+            {storageMessage && (
+              <span className={cn("mt-0.5 block", storageMessage.error && "text-destructive")}>{storageMessage.message}</span>
+            )}
+          </>
+        )}
+      >
+        <div className="flex shrink-0 items-center gap-2">
+          {storageInfo?.isCustom && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={() => { setFeedback(null); setPendingStorageChange({ kind: "reset" }); }}
+              disabled={storageBusy}
+            >
+              <RotateCcw className="size-3.5" />恢复默认
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -113,34 +143,29 @@ export function StorageSection() {
           >
             <FolderOpen className="size-3.5" />更改目录
           </Button>
-        </SettingRow>
-        <SettingRow label="图片格式" description="PNG 无损支持透明，JPEG 体积更小；仅对之后捕获的图片生效" icon={Image}>
-          <select
-            aria-label="选择图片格式"
-            className={cn(settingControlClass, "min-w-28 border-border")}
-            value={imageFormat}
-            onChange={(event) => { void changeImageFormat(event.target.value); }}
-            disabled={imageFormatBusy || !storageInfo}
-          >
-            <option value="png">PNG</option>
-            <option value="jpeg">JPEG</option>
-            <option value="bmp">BMP</option>
-          </select>
-        </SettingRow>
-        {storageInfo?.isCustom && (
-          <div className="flex justify-end px-4 py-3">
-            <Button
-              variant="outline"
-              size="sm"
-              className="min-w-28"
-              onClick={() => { setStorageError(""); setStorageNotice(""); setPendingStorageChange({ kind: "reset" }); }}
-              disabled={storageBusy}
-            >
-              <RotateCcw className="size-3.5" />恢复默认
-            </Button>
-          </div>
+        </div>
+      </SettingRow>
+      <SettingRow
+        label="图片格式"
+        icon={Image}
+        description={(
+          <>
+            <span>PNG 无损支持透明，JPEG 体积更小；仅对之后捕获的图片生效</span>
+            {formatMessage && (
+              <span className={cn("mt-0.5 block", formatMessage.error && "text-destructive")}>{formatMessage.message}</span>
+            )}
+          </>
         )}
-      </SettingSection>
+      >
+        <Select
+          ariaLabel="选择图片格式"
+          className="w-28"
+          value={imageFormat}
+          options={imageFormatOptions}
+          onChange={(next) => { void changeImageFormat(next); }}
+          disabled={imageFormatBusy || !storageInfo}
+        />
+      </SettingRow>
       {pendingStorageChange && (
         <ConfirmDialog
           title={pendingStorageChange.kind === "reset" ? "恢复默认数据目录？" : "切换数据目录？"}
