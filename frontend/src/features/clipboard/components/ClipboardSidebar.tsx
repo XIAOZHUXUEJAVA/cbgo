@@ -1,7 +1,6 @@
-import { Clipboard, File, Image, LayoutDashboard, Settings, Star, Type, Users } from "lucide-react";
+import { Clipboard, LayoutDashboard, Settings, Users } from "lucide-react";
 import { NavigationButton } from "./NavigationButton";
 import type { NavigationItem, RecordCounts, View } from "../types";
-import logo from "@/assets/logo.png";
 
 type ClipboardSidebarProps = {
   view: View;
@@ -10,31 +9,17 @@ type ClipboardSidebarProps = {
 };
 
 export function ClipboardSidebar({ view, counts, onNavigate }: ClipboardSidebarProps) {
-  const primary: NavigationItem[] = [
+  const items: NavigationItem[] = [
     { label: "概览", icon: LayoutDashboard, active: view === "overview", onClick: () => onNavigate("overview") },
-    { label: "全部记录", icon: Clipboard, count: counts.all, active: view === "all", onClick: () => onNavigate("all") },
-  ];
-  const content: NavigationItem[] = [
-    { label: "文本", icon: Type, count: counts.text, active: view === "text", onClick: () => onNavigate("text") },
-    { label: "图片", icon: Image, count: counts.image, active: view === "image", onClick: () => onNavigate("image") },
-    { label: "文件", icon: File, count: counts.file, active: view === "file", onClick: () => onNavigate("file") },
-  ];
-  const management: NavigationItem[] = [
-    { label: "收藏", icon: Star, count: counts.favorite, active: view === "favorites", onClick: () => onNavigate("favorites") },
+    { label: "历史", icon: Clipboard, count: counts.all, active: view === "history", onClick: () => onNavigate("history") },
     { label: "设置", icon: Settings, active: view === "settings", onClick: () => onNavigate("settings") },
   ];
 
   return (
     <aside className="hidden w-60 shrink-0 md:sticky md:top-0 md:flex md:h-screen md:flex-col md:self-start">
-      <div className="flex h-14 items-center gap-2 px-5">
-        <img src={logo} alt="" className="size-7 shrink-0" />
-        <span className="text-sm font-semibold tracking-tight">cbgo</span>
-      </div>
-      <div className="flex-1 space-y-6 px-3 py-2">
-        <NavigationGroup label="工作区" items={primary} />
-        <NavigationGroup label="内容类型" items={content} />
-        <NavigationGroup label="管理" items={management} />
-      </div>
+      <nav className="flex-1 space-y-1 px-3 py-3" aria-label="主导航">
+        {items.map((item) => <NavigationButton item={item} key={item.label} />)}
+      </nav>
       <div className="p-3">
         <div className="rounded-lg border border-border/60 bg-card p-3">
           <div className="flex items-center gap-2 text-xs font-medium text-foreground">
@@ -48,16 +33,5 @@ export function ClipboardSidebar({ view, counts, onNavigate }: ClipboardSidebarP
         </div>
       </div>
     </aside>
-  );
-}
-
-function NavigationGroup({ label, items }: { label: string; items: NavigationItem[] }) {
-  return (
-    <div>
-      <div className="mb-2 px-2 text-[11px] font-medium text-muted-foreground">{label}</div>
-      <nav className="space-y-1" aria-label={label}>
-        {items.map((item) => <NavigationButton item={item} key={item.label} />)}
-      </nav>
-    </div>
   );
 }

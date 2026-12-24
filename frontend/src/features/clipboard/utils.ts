@@ -1,4 +1,4 @@
-import type { ClipboardRecord, RecordCounts, View } from "./types";
+import type { ClipboardRecord, HistoryFilter, RecordCounts, View } from "./types";
 
 export const MAX_HISTORY_RECORDS = 100;
 
@@ -27,11 +27,11 @@ export function getRecordCounts(records: ClipboardRecord[]): RecordCounts {
   );
 }
 
-export function filterRecords(records: ClipboardRecord[], view: View, query: string) {
+export function filterRecords(records: ClipboardRecord[], filter: HistoryFilter, query: string) {
   const visibleRecords =
-    view === "text" || view === "image" || view === "file"
-      ? records.filter((record) => record.type === view)
-      : view === "favorites"
+    filter === "text" || filter === "image" || filter === "file"
+      ? records.filter((record) => record.type === filter)
+      : filter === "favorites"
         ? records.filter((record) => record.favorite)
         : records;
   const normalizedQuery = query.trim().toLowerCase();
@@ -70,7 +70,5 @@ export function errorMessage(error: unknown): string {
 export function getViewTitle(view: View) {
   if (view === "settings") return "设置";
   if (view === "overview") return "剪切板概览";
-  if (view === "all") return "全部记录";
-  if (view === "favorites") return "收藏";
-  return `${typeLabel(view)}记录`;
+  return "历史";
 }

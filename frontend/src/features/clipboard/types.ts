@@ -5,7 +5,9 @@ import type { DailyActivity, MonthActivity } from "../../../bindings/cbgo/storag
 export type ClipboardRecord = Item;
 export type { DailyActivity, MonthActivity };
 
-export type View = "overview" | "all" | "text" | "image" | "file" | "favorites" | "settings";
+export type View = "overview" | "history" | "settings";
+
+export type HistoryFilter = "all" | "text" | "image" | "file" | "favorites";
 
 export type RecordCounts = {
   all: number;

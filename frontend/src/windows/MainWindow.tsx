@@ -11,7 +11,8 @@ import { useClipboardHistory } from "@/features/clipboard/hooks/useClipboardHist
 import { useRecordActions } from "@/features/clipboard/hooks/useRecordActions";
 import { useSearchShortcut } from "@/features/clipboard/hooks/useSearchShortcut";
 import { filterRecords, getRecordCounts, getViewTitle } from "@/features/clipboard/utils";
-import type { View } from "@/features/clipboard/types";
+import { cn } from "@/lib/utils";
+import type { HistoryFilter, View } from "@/features/clipboard/types";
 
 export function MainWindow() {
   const { records, activity, months, loadError, refresh, clearLoadError, toggleFavorite, deleteRecord, clearHistory, clearMonth } = useClipboardHistory();
@@ -23,15 +24,24 @@ export function MainWindow() {
   });
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>("overview");
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const searchRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const lastContentViewRef = useRef<View>("overview");
   const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
 
   const counts = useMemo(() => getRecordCounts(records), [records]);
-  const filteredRecords = useMemo(() => filterRecords(records, view, query), [records, view, query]);
+  const activeFilter: HistoryFilter = view === "history" ? historyFilter : "all";
+  const filteredRecords = useMemo(() => filterRecords(records, activeFilter, query), [records, activeFilter, query]);
   const title = getViewTitle(view);
-  const singleTypeView = view === "text" || view === "image" || view === "file";
+  const singleTypeView = historyFilter === "text" || historyFilter === "image" || historyFilter === "file";
+  const historyTabs: { value: HistoryFilter; label: string; count: number }[] = [
+    { value: "all", label: "全部", count: counts.all },
+    { value: "text", label: "文本", count: counts.text },
+    { value: "image", label: "图片", count: counts.image },
+    { value: "file", label: "文件", count: counts.file },
+    { value: "favorites", label: "收藏", count: counts.favorite },
+  ];
   const visibleNotice = notice || loadError;
 
   useEffect(() => {
@@ -65,6 +75,7 @@ export function MainWindow() {
 
   const setNavigation = (nextView: View) => {
     setView(nextView);
+    if (nextView === "history") setHistoryFilter("all");
     clearNotice();
     window.requestAnimationFrame(() => {
       contentRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -128,7 +139,7 @@ export function MainWindow() {
               <OverviewView
                 activity={activity}
                 counts={counts}
-                onOpenRecent={() => { setNavigation("all"); setQuery(""); }}
+                onOpenRecent={() => { setNavigation("history"); setQuery(""); }}
               />
               <RecordListCard
                 records={filteredRecords.slice(0, 10)}
@@ -141,14 +152,36 @@ export function MainWindow() {
               />
             </>
           ) : (
-            <RecordListCard
-              records={filteredRecords}
-              query={query}
-              emptyLabel={view === "favorites" ? "还没有收藏记录" : "还没有剪切板记录"}
-              showType={!singleTypeView}
-              onToggleFavorite={handleToggleFavorite}
-              onDelete={requestDelete}
-            />
+            <div className="space-y-4">
+              <div className="inline-flex items-center gap-0.5 rounded-lg bg-muted/60 p-0.5" role="tablist" aria-label="历史筛选">
+                {historyTabs.map((tab) => (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={historyFilter === tab.value}
+                    onClick={() => setHistoryFilter(tab.value)}
+                    className={cn(
+                      "flex items-center gap-1 rounded-md px-2.5 py-1 text-xs transition-colors",
+                      historyFilter === tab.value
+                        ? "bg-card text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {tab.label}
+                    <span className="text-[11px] text-muted-foreground">{tab.count}</span>
+                  </button>
+                ))}
+              </div>
+              <RecordListCard
+                records={filteredRecords}
+                query={query}
+                emptyLabel={historyFilter === "favorites" ? "还没有收藏记录" : "还没有剪切板记录"}
+                showType={!singleTypeView}
+                onToggleFavorite={handleToggleFavorite}
+                onDelete={requestDelete}
+              />
+            </div>
           )}
         </div>
       </main>
