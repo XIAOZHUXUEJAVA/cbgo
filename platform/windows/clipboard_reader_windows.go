@@ -10,6 +10,7 @@ import (
 	"image/gif"
 	"image/png"
 	"log"
+	"os"
 	"path/filepath"
 	"syscall"
 	"time"
@@ -89,9 +90,15 @@ func (l *ClipboardListener) capture(sequence uint32) bool {
 
 	if len(snapshot.imageData) == 0 && snapshot.text == "" && len(snapshot.files) > 0 {
 		log.Printf("clipboard files (sequence=%d): %d item(s)", sequence, len(snapshot.files))
+		var totalSize int64
+		for _, path := range snapshot.files {
+			if info, err := os.Stat(path); err == nil {
+				totalSize += info.Size()
+			}
+		}
 		l.emitRecord(clipboard.Item{
 			ID: fmt.Sprintf("file-%d-%d", sequence, time.Now().UnixNano()), Type: clipboard.FileType,
-			Preview: fileListPreview(snapshot.files), Paths: snapshot.files, Sequence: sequence, CapturedAt: time.Now().Format(time.RFC3339Nano),
+			Preview: fileListPreview(snapshot.files), Paths: snapshot.files, Size: totalSize, Sequence: sequence, CapturedAt: time.Now().Format(time.RFC3339Nano),
 		})
 		return true
 	}
@@ -128,9 +135,13 @@ func (l *ClipboardListener) publishSavedImage(sequence uint32, path string, widt
 		// deliver format notifications asynchronously.
 		l.suppressClipboardWriterUpdates()
 	}
+	var size int64
+	if info, err := os.Stat(path); err == nil {
+		size = info.Size()
+	}
 	l.emitRecord(clipboard.Item{
 		ID: fmt.Sprintf("image-%d-%d", sequence, time.Now().UnixNano()), Type: clipboard.ImageType,
-		Preview: filepath.Base(path), Path: path, Width: width, Height: height,
+		Preview: filepath.Base(path), Path: path, Width: width, Height: height, Size: size,
 		Sequence: sequence, CapturedAt: time.Now().Format(time.RFC3339Nano),
 	})
 }

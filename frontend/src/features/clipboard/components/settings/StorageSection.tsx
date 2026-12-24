@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, RotateCcw } from "lucide-react";
+import { FolderOpen, HardDrive, Image, RotateCcw } from "lucide-react";
 import { StorageService } from "../../../../../bindings/cbgo/app";
 import type { StorageInfo } from "../../../../../bindings/cbgo/app/models";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { errorMessage } from "../../utils";
-import { SettingRow, SettingSection } from "./SettingLayout";
+import { cn } from "@/lib/utils";
+import { SettingRow, SettingSection, settingControlClass } from "./SettingLayout";
 
 type PendingStorageChange =
   | { kind: "change"; path: string; hasDatabase: boolean }
@@ -101,22 +102,22 @@ export function StorageSection() {
 
   return (
     <>
-      <SettingSection title="本地存储" hint={storageHint}>
-        <SettingRow label="数据目录" description={storageInfo?.dataDir || "读取中…"}>
+      <SettingSection title="本地存储" subtitle="数据目录与图片存储格式" icon={HardDrive} hint={storageHint}>
+        <SettingRow label="数据目录" description={storageInfo?.dataDir || "读取中…"} icon={FolderOpen}>
           <Button
             variant="outline"
             size="sm"
-            className="shrink-0"
+            className="min-w-28 shrink-0"
             onClick={() => { void chooseDataDirectory(); }}
             disabled={storageBusy || !storageInfo}
           >
             <FolderOpen className="size-3.5" />更改目录
           </Button>
         </SettingRow>
-        <SettingRow label="图片格式" description="PNG 无损支持透明，JPEG 体积更小；仅对之后捕获的图片生效">
+        <SettingRow label="图片格式" description="PNG 无损支持透明，JPEG 体积更小；仅对之后捕获的图片生效" icon={Image}>
           <select
             aria-label="选择图片格式"
-            className="h-8 min-w-24 shrink-0 rounded-lg border border-border bg-card px-2 text-xs text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-wait disabled:opacity-60"
+            className={cn(settingControlClass, "min-w-28 border-border")}
             value={imageFormat}
             onChange={(event) => { void changeImageFormat(event.target.value); }}
             disabled={imageFormatBusy || !storageInfo}
@@ -131,6 +132,7 @@ export function StorageSection() {
             <Button
               variant="outline"
               size="sm"
+              className="min-w-28"
               onClick={() => { setStorageError(""); setStorageNotice(""); setPendingStorageChange({ kind: "reset" }); }}
               disabled={storageBusy}
             >

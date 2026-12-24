@@ -44,6 +44,20 @@ export function typeLabel(type: string) {
   return type === "text" ? "文本" : type === "image" ? "图片" : "文件";
 }
 
+export function formatFileSize(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return `${value.toFixed(digits)} ${units[unitIndex]}`;
+}
+
 export function formatMonthLabel(month: string) {
   const [year, monthPart] = month.split("-");
   const monthNumber = Number(monthPart);

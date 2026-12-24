@@ -15,6 +15,7 @@ export interface Item {
     "paths"?: string[] | null;
     "width"?: number;
     "height"?: number;
+    "size"?: number;
     "sequence": number;
     "capturedAt": string;
     "favorite": boolean;

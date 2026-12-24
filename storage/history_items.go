@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
 
 	"cbgo/clipboard"
 )
@@ -116,6 +117,18 @@ LIMIT ?`, limit)
 		}
 		if item.Type == clipboard.ImageType {
 			item.Path = s.resolvePath(item.Path)
+			if info, err := os.Stat(item.Path); err == nil {
+				item.Size = info.Size()
+			}
+		}
+		if item.Type == clipboard.FileType {
+			var total int64
+			for _, path := range item.Paths {
+				if info, err := os.Stat(path); err == nil {
+					total += info.Size()
+				}
+			}
+			item.Size = total
 		}
 		items = append(items, item)
 	}

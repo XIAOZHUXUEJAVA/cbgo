@@ -21,6 +21,7 @@ type Item struct {
 	Paths      []string `json:"paths,omitempty"`
 	Width      int      `json:"width,omitempty"`
 	Height     int      `json:"height,omitempty"`
+	Size       int64    `json:"size,omitempty"`
 	Sequence   uint32   `json:"sequence"`
 	CapturedAt string   `json:"capturedAt"`
 	Favorite   bool     `json:"favorite"`

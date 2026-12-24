@@ -6,12 +6,13 @@ import { Input } from "@/components/ui/input";
 import { ClipboardSidebar } from "@/features/clipboard/components/ClipboardSidebar";
 import { OverviewView } from "@/features/clipboard/components/OverviewView";
 import { RecordListCard } from "@/features/clipboard/components/RecordListCard";
+import { SegmentedTabs } from "@/features/clipboard/components/SegmentedTabs";
+import type { SegmentedTabOption } from "@/features/clipboard/components/SegmentedTabs";
 import { SettingsView } from "@/features/clipboard/components/SettingsView";
 import { useClipboardHistory } from "@/features/clipboard/hooks/useClipboardHistory";
 import { useRecordActions } from "@/features/clipboard/hooks/useRecordActions";
 import { useSearchShortcut } from "@/features/clipboard/hooks/useSearchShortcut";
 import { filterRecords, getRecordCounts, getViewTitle } from "@/features/clipboard/utils";
-import { cn } from "@/lib/utils";
 import type { HistoryFilter, View } from "@/features/clipboard/types";
 
 export function MainWindow() {
@@ -35,7 +36,7 @@ export function MainWindow() {
   const filteredRecords = useMemo(() => filterRecords(records, activeFilter, query), [records, activeFilter, query]);
   const title = getViewTitle(view);
   const singleTypeView = historyFilter === "text" || historyFilter === "image" || historyFilter === "file";
-  const historyTabs: { value: HistoryFilter; label: string; count: number }[] = [
+  const historyTabs: SegmentedTabOption<HistoryFilter>[] = [
     { value: "all", label: "全部", count: counts.all },
     { value: "text", label: "文本", count: counts.text },
     { value: "image", label: "图片", count: counts.image },
@@ -153,26 +154,7 @@ export function MainWindow() {
             </>
           ) : (
             <div className="space-y-4">
-              <div className="inline-flex items-center gap-0.5 rounded-lg bg-muted/60 p-0.5" role="tablist" aria-label="历史筛选">
-                {historyTabs.map((tab) => (
-                  <button
-                    key={tab.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={historyFilter === tab.value}
-                    onClick={() => setHistoryFilter(tab.value)}
-                    className={cn(
-                      "flex items-center gap-1 rounded-md px-2.5 py-1 text-xs transition-colors",
-                      historyFilter === tab.value
-                        ? "bg-card text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {tab.label}
-                    <span className="text-[11px] text-muted-foreground">{tab.count}</span>
-                  </button>
-                ))}
-              </div>
+              <SegmentedTabs options={historyTabs} value={historyFilter} onChange={setHistoryFilter} ariaLabel="历史筛选" />
               <RecordListCard
                 records={filteredRecords}
                 query={query}

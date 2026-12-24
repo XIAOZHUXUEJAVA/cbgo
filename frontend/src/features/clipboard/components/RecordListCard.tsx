@@ -2,15 +2,24 @@ import { useRef, useState } from "react";
 import { Copy, Info, Star, Trash2 } from "lucide-react";
 import { ActionMenu } from "@/components/ui/action-menu";
 import type { ActionMenuItem } from "@/components/ui/action-menu";
-import { cn } from "@/lib/utils";
 import { ImagePreviewDialog } from "./ImagePreviewDialog";
 import { RecordDetailDialog } from "./RecordDetailDialog";
 import { RecordThumbnail } from "./RecordThumbnail";
 import { useWindowVirtualRange } from "../hooks/useVirtualRange";
-import { formatDateTime, typeLabel } from "../utils";
+import { formatDateTime, formatFileSize, typeLabel } from "../utils";
 import type { ClipboardRecord } from "../types";
 
 const ROW_HEIGHT = 72;
+
+function imageMeta(record: ClipboardRecord) {
+  const extension = record.path?.split(".").pop()?.toUpperCase();
+  const parts: string[] = [];
+  if (extension) parts.push(extension);
+  if (record.width && record.height) parts.push(`${record.width} × ${record.height}`);
+  const size = formatFileSize(record.size ?? 0);
+  if (size) parts.push(size);
+  return parts.join(" · ") || "图片";
+}
 
 type RecordListCardProps = {
   records: ClipboardRecord[];
@@ -45,7 +54,7 @@ export function RecordListCard({
         <h2 className="mb-2 px-1 text-sm font-semibold">{title}</h2>
       )}
 
-      <div ref={listRef} className="overflow-hidden rounded-xl border border-border/60 bg-card">
+      <div ref={listRef} className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-card">
         {records.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
@@ -63,7 +72,8 @@ export function RecordListCard({
               {visibleRecords.map((record) => {
                 const isImage = record.type === "image";
                 const isFile = record.type === "file";
-                const showMeta = !isImage && (showType || record.favorite);
+                const fileSize = isFile ? formatFileSize(record.size ?? 0) : "";
+                const showMeta = !isImage && (showType || record.favorite || fileSize !== "");
                 const items: ActionMenuItem[] = [
                   {
                     label: record.favorite ? "取消收藏" : "收藏",
@@ -82,16 +92,29 @@ export function RecordListCard({
                 ];
 
                 return (
-                  <div className="flex h-[72px] items-center gap-3 px-4" key={record.id}>
+                  <div className="flex h-[72px] items-center gap-3 px-4 transition-colors hover:bg-foreground/[0.03]" key={record.id}>
                     <RecordThumbnail record={record} showIcon onClick={isImage ? () => setPreviewRecord(record) : undefined} />
                     <div className="min-w-0 flex-1">
-                      <div className={cn("truncate text-sm font-medium text-foreground", isImage && "text-right")}>{record.preview}</div>
-                      {showMeta && (
-                        <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                          {showType && <span>{typeLabel(record.type)}</span>}
-                          {showType && record.favorite && <span>·</span>}
-                          {record.favorite && <Star className="size-3 fill-amber-400 text-amber-400" />}
+                      {isImage ? (
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-xs text-muted-foreground">{imageMeta(record)}</span>
+                          {record.favorite && <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />}
                         </div>
+                      ) : (
+                        <>
+                          <div className="truncate text-sm font-medium text-foreground">{record.preview}</div>
+                          {showMeta && (
+                            <div className="mt-1 flex items-center gap-1.5">
+                              {showType && (
+                                <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground">
+                                  {typeLabel(record.type)}
+                                </span>
+                              )}
+                              {fileSize && <span className="truncate text-xs text-muted-foreground">{fileSize}</span>}
+                              {record.favorite && <Star className="size-3 fill-amber-400 text-amber-400" />}
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                     <span className="shrink-0 text-xs text-muted-foreground">{formatDateTime(record.capturedAt)}</span>

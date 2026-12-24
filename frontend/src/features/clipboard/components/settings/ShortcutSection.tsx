@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Keyboard, RotateCcw, Zap } from "lucide-react";
 import { ShortcutService } from "../../../../../bindings/cbgo/app";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DEFAULT_SHORTCUT, formatShortcut } from "../../constants";
 import { errorMessage } from "../../utils";
-import { SettingRow, SettingSection } from "./SettingLayout";
+import { SettingRow, SettingSection, settingControlClass } from "./SettingLayout";
 
 const keyNames: Record<string, string> = {
   " ": "Space",
@@ -147,12 +147,13 @@ export function ShortcutSection() {
     : notice || "按 Esc 取消录制；若组合键被其他应用占用，保存会失败并保留原快捷键。";
 
   return (
-    <SettingSection title="快捷键" hint={shortcutHint}>
-      <SettingRow label="唤起快速剪切板">
+    <SettingSection title="快捷键" subtitle="设置唤起快速剪切板的全局组合键" icon={Keyboard} hint={shortcutHint}>
+      <SettingRow label="唤起快速剪切板" icon={Zap}>
         <button
           type="button"
           className={cn(
-            "h-8 min-w-48 shrink-0 rounded-lg border bg-card px-3 text-left text-sm font-medium transition-colors",
+            settingControlClass,
+            "min-w-48 text-left font-medium",
             recording ? "border-ring text-muted-foreground ring-2 ring-ring/25" : "border-border hover:bg-muted",
             busy && "cursor-wait opacity-60",
           )}
@@ -166,6 +167,7 @@ export function ShortcutSection() {
         <Button
           variant="outline"
           size="sm"
+          className="min-w-28"
           onClick={() => { void resetShortcut(); }}
           disabled={busy || shortcut === DEFAULT_SHORTCUT}
         >

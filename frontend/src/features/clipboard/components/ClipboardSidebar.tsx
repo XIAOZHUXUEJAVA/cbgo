@@ -1,4 +1,4 @@
-import { Clipboard, LayoutDashboard, Settings, Users } from "lucide-react";
+import { Clipboard, LayoutDashboard, Settings } from "lucide-react";
 import { NavigationButton } from "./NavigationButton";
 import type { NavigationItem, RecordCounts, View } from "../types";
 
@@ -20,17 +20,10 @@ export function ClipboardSidebar({ view, counts, onNavigate }: ClipboardSidebarP
       <nav className="flex-1 space-y-1 px-3 py-3" aria-label="主导航">
         {items.map((item) => <NavigationButton item={item} key={item.label} />)}
       </nav>
-      <div className="p-3">
-        <div className="rounded-lg border border-border/60 bg-card p-3">
-          <div className="flex items-center gap-2 text-xs font-medium text-foreground">
-            <span className="size-2 rounded-full bg-emerald-500" />监听器运行中
-          </div>
-          <p className="mt-1.5 pl-4 text-[11px] leading-relaxed text-muted-foreground">Windows Clipboard API 已连接</p>
-        </div>
-        <div className="mt-3 flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
-          <Users className="size-3.5" />
-          <span>本地运行 · v0.1.0</span>
-        </div>
+      <div className="flex items-center gap-2 px-4 py-3 text-[11px] text-muted-foreground">
+        <span className="size-2 shrink-0 rounded-full bg-emerald-500" />
+        <span>监听器运行中</span>
+        <span className="ml-auto">本地 · v0.1.0</span>
       </div>
     </aside>
   );

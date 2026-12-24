@@ -14,6 +14,7 @@ import { filterRecords, formatTime, typeLabel } from "../utils";
 import type { CSSProperties } from "react";
 import type { ClipboardRecord } from "../types";
 import { RecordThumbnail } from "./RecordThumbnail";
+import { SegmentedTabs } from "./SegmentedTabs";
 
 const ROW_HEIGHT = 80;
 const ROW_GAP = 8;
@@ -132,29 +133,16 @@ function QuickClipboard() {
       </div>
 
       <div className="flex items-center justify-between px-4 py-2 text-xs">
-        <div className="flex items-center gap-0.5 rounded-lg bg-muted/60 p-0.5">
-          <button
-            type="button"
-            onClick={() => { setListMode("all"); setSelectedIndex(0); }}
-            className={cn(
-              "rounded-md px-2 py-1 text-xs transition-colors",
-              listMode === "all" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            最近记录
-          </button>
-          <button
-            type="button"
-            onClick={() => { setListMode("favorites"); setSelectedIndex(0); }}
-            className={cn(
-              "flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors",
-              listMode === "favorites" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Star className={cn("size-3", listMode === "favorites" && "fill-amber-400 text-amber-400")} />
-            收藏
-          </button>
-        </div>
+        <SegmentedTabs
+          size="sm"
+          ariaLabel="快速剪切板筛选"
+          value={listMode}
+          onChange={(next) => { setListMode(next); setSelectedIndex(0); }}
+          options={[
+            { value: "all", label: "最近记录" },
+            { value: "favorites", label: "收藏", icon: Star, activeIconClassName: "fill-amber-400 text-amber-400" },
+          ]}
+        />
         <Badge variant="secondary">{filteredRecords.length}</Badge>
       </div>
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
