@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -37,11 +39,35 @@
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
   --destructive: oklch(0.577 0.245 27.325);
+  --scrollbar-thumb: oklch(0.8 0 0);
+  --scrollbar-thumb-hover: oklch(0.68 0 0);
   font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   color-scheme: light;
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.95 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.95 0 0);
+  --primary: oklch(0.95 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.95 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.95 0 0);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.55 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --scrollbar-thumb: oklch(0.42 0 0);
+  --scrollbar-thumb-hover: oklch(0.55 0 0);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -57,6 +83,14 @@ body {
   --border: rgb(0 0 0 / 0.06);
   --input: rgb(0 0 0 / 0.08);
 }
+.dark body {
+  --card: rgb(32 32 34 / 0.82);
+  --muted: rgb(255 255 255 / 0.06);
+  --secondary: rgb(255 255 255 / 0.07);
+  --accent: rgb(255 255 255 / 0.08);
+  --border: rgb(255 255 255 / 0.09);
+  --input: rgb(255 255 255 / 0.12);
+}
 button, input { font: inherit; }
 
 ::selection { background: var(--primary); color: var(--primary-foreground); }
@@ -66,10 +100,10 @@ button:disabled { cursor: not-allowed; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: oklch(0.8 0 0);
+  background: var(--scrollbar-thumb);
   border: 3px solid transparent;
   border-radius: 9999px;
   background-clip: padding-box;
 }
-::-webkit-scrollbar-thumb:hover { background: oklch(0.68 0 0); background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); background-clip: padding-box; }
 ::-webkit-scrollbar-corner { background: transparent; }

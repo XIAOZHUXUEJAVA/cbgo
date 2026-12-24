@@ -125,7 +125,7 @@ export function MainWindow() {
 
         <div ref={contentRef} className={view === "settings" ? "space-y-5 p-6 md:p-8" : "mx-auto max-w-[1440px] space-y-6 p-5 md:p-8"}>
           {visibleNotice && (
-            <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
               <span>{visibleNotice}</span>
               <button type="button" aria-label="关闭提示" onClick={() => { clearNotice(); clearLoadError(); }}>
                 <X className="size-4" />

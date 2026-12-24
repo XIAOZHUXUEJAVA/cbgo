@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"cbgo/app"
 	clipboardwindows "cbgo/platform/windows"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -30,7 +31,13 @@ func activateMainWindow(window *application.WebviewWindow) {
 	window.Focus()
 }
 
-func newMainWindow(wailsApp *application.App, quitting *atomic.Bool) *application.WebviewWindow {
+func newMainWindow(wailsApp *application.App, quitting *atomic.Bool, themeManager *app.ThemeManager) *application.WebviewWindow {
+	theme := application.Light
+	background := application.NewRGB(250, 250, 250)
+	if themeManager != nil {
+		theme = themeManager.WindowTheme()
+		background = themeManager.WindowBackgroundColour()
+	}
 	window := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            "cbgo",
@@ -39,10 +46,10 @@ func newMainWindow(wailsApp *application.App, quitting *atomic.Bool) *applicatio
 		MinWidth:         860,
 		MinHeight:        560,
 		BackgroundType:   application.BackgroundTypeTranslucent,
-		BackgroundColour: application.NewRGB(250, 250, 250),
+		BackgroundColour: background,
 		Windows: application.WindowsWindow{
 			BackdropType: application.Mica,
-			Theme:        application.Light,
+			Theme:        theme,
 		},
 		URL: "/",
 	})
@@ -62,6 +69,7 @@ func newMainWindow(wailsApp *application.App, quitting *atomic.Bool) *applicatio
 type quickClipboardWindow struct {
 	app              *application.App
 	quitting         *atomic.Bool
+	themeManager     *app.ThemeManager
 	clipboardService *clipboardwindows.ClipboardService
 
 	createMu     sync.Mutex
@@ -72,8 +80,8 @@ type quickClipboardWindow struct {
 	destroyTimer *time.Timer
 }
 
-func newQuickClipboardWindow(wailsApp *application.App, quitting *atomic.Bool) *quickClipboardWindow {
-	return &quickClipboardWindow{app: wailsApp, quitting: quitting}
+func newQuickClipboardWindow(wailsApp *application.App, quitting *atomic.Bool, themeManager *app.ThemeManager) *quickClipboardWindow {
+	return &quickClipboardWindow{app: wailsApp, quitting: quitting, themeManager: themeManager}
 }
 
 func (q *quickClipboardWindow) Toggle() {
@@ -111,6 +119,12 @@ func (q *quickClipboardWindow) Hide() {
 }
 
 func (q *quickClipboardWindow) createWindow() *application.WebviewWindow {
+	theme := application.Light
+	background := application.NewRGB(255, 255, 255)
+	if q.themeManager != nil {
+		theme = q.themeManager.WindowTheme()
+		background = q.themeManager.WindowBackgroundColour()
+	}
 	window := q.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                       "quick-clipboard",
 		Title:                      "cbgo",
@@ -123,16 +137,19 @@ func (q *quickClipboardWindow) createWindow() *application.WebviewWindow {
 		Frameless:                  true,
 		HideOnEscape:               true,
 		BackgroundType:             application.BackgroundTypeTranslucent,
-		BackgroundColour:           application.NewRGB(255, 255, 255),
+		BackgroundColour:           background,
 		DefaultContextMenuDisabled: true,
 		Windows: application.WindowsWindow{
 			BackdropType: application.Mica,
-			Theme:        application.Light,
+			Theme:        theme,
 		},
 		URL: "/#/quick",
 	})
 	if window == nil {
 		return nil
+	}
+	if q.themeManager != nil {
+		q.themeManager.RegisterWindow(window)
 	}
 	q.mu.Lock()
 	q.window = window
@@ -300,6 +317,9 @@ func (q *quickClipboardWindow) destroyWindow(window *application.WebviewWindow, 
 	q.window = nil
 	q.destroyTimer = nil
 	q.mu.Unlock()
+	if q.themeManager != nil {
+		q.themeManager.UnregisterWindow(window)
+	}
 	window.Close()
 }
 

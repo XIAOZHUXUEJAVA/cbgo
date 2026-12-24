@@ -3,9 +3,11 @@
 
 import * as ShortcutService from "./shortcutservice.js";
 import * as StorageService from "./storageservice.js";
+import * as ThemeService from "./themeservice.js";
 export {
     ShortcutService,
-    StorageService
+    StorageService,
+    ThemeService
 };
 
 export type {

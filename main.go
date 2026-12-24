@@ -55,6 +55,9 @@ func main() {
 	storageService := app.NewStorageService(store, wailsApp)
 	wailsApp.RegisterService(application.NewService(storageService))
 
+	themeManager := app.NewThemeManager(store, wailsApp)
+	wailsApp.RegisterService(application.NewService(app.NewThemeService(themeManager)))
+
 	captureService := app.NewCaptureService(store, func(item clipboard.Item) {
 		wailsApp.Event.Emit("clipboard:item-added", item)
 	})
@@ -64,10 +67,11 @@ func main() {
 	}
 	defer listener.Stop()
 
-	mainWindow = newMainWindow(wailsApp, &quitting)
+	mainWindow = newMainWindow(wailsApp, &quitting, themeManager)
+	themeManager.RegisterWindow(mainWindow)
 	setupTray(wailsApp, showMain, &quitting)
 
-	quickWindow := newQuickClipboardWindow(wailsApp, &quitting)
+	quickWindow := newQuickClipboardWindow(wailsApp, &quitting, themeManager)
 	clipboardService := clipboardwindows.NewClipboardService(listener, quickWindow.Hide)
 	quickWindow.clipboardService = clipboardService
 	wailsApp.RegisterService(application.NewService(clipboardService))

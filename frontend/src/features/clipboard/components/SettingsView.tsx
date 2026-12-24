@@ -1,3 +1,4 @@
+import { AppearanceSection } from "./settings/AppearanceSection";
 import { DangerZoneSection } from "./settings/DangerZoneSection";
 import { ShortcutSection } from "./settings/ShortcutSection";
 import { StorageSection } from "./settings/StorageSection";
@@ -13,6 +14,7 @@ export function SettingsView({ months, onClearHistory, onClearMonth }: SettingsV
   return (
     <div className="max-w-2xl space-y-7">
       <h1 className="text-xl font-semibold tracking-tight">设置</h1>
+      <AppearanceSection />
       <ShortcutSection />
       <StorageSection />
       <DangerZoneSection months={months} onClearHistory={onClearHistory} onClearMonth={onClearMonth} />
